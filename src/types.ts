@@ -1,0 +1,202 @@
+export type UserRole = 'manager' | 'employee';
+
+export interface UserAccount {
+  id: string;
+  name: string;
+  username: string; // email or username
+  password: string;
+  role: UserRole;
+  teamId: string;
+  /** Linked roster member id for employee accounts */
+  memberId?: string;
+}
+
+export type ShiftCategory = 'day' | 'night' | 'intermediate' | 'custom';
+
+export interface ShiftDefinition {
+  id: string;
+  code: string; // e.g. 'G', 'N', 'A', 'V4'
+  name: string; // e.g. 'Gündüz', 'Gece', 'Aracı', custom
+  category: ShiftCategory;
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  hours: number;
+  weekdayCount: number;
+  holidayCount: number; // Weekends, special days & public holidays
+  isNight: boolean; // If true, next day is strictly off (Nİ) and günaşırı spacing applies
+}
+
+export interface WorkArea {
+  id: string;
+  name: string;
+}
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  active: boolean;
+  exemptFromNight: boolean;
+  linkedUserId?: string;
+  joinedViaCode?: boolean;
+  /** Employees joining via team code require manager approval before entering the team */
+  approvalStatus?: 'approved' | 'pending';
+}
+
+export type RequestType = 'nobet' | 'bosluk' | 'yillik_izin' | 'gunduz';
+export type RequestStatus = 'bekliyor' | 'onaylandi' | 'reddedildi';
+
+export interface ShiftRequest {
+  id: string;
+  teamId: string;
+  memberId: string;
+  type: RequestType;
+  dates: string[]; // Sorted YYYY-MM-DD array (supports single, multi-select, or range!)
+  status: RequestStatus;
+  note?: string;
+  createdAt: string;
+}
+
+export interface DayOverride {
+  shiftCounts?: Record<string, number>; // shiftId -> count override
+  isHoliday?: boolean;
+  holidayName?: string;
+  isAdminLeave?: boolean;
+  /** Number of administrative leave hours for this day (e.g. 8 full day, 3 or 5 partial) */
+  adminLeaveHours?: number;
+}
+
+export interface TeamRules {
+  shiftCount: number; // 1, 2, 3, 4+
+  shifts: ShiftDefinition[];
+  /** Maximum allowed hours spread between active comparable staff (default 16) */
+  maxHourGap: number;
+  /** Maximum consecutive alternating-day (every-other-day / günaşırı) night shifts allowed in a row (1 = no günaşırı, 2 = N-off-N-off, 3 = N-off-N-off-N-off, etc.) */
+  maxConsecutiveAlternateNights: number;
+  /** Max consecutive days off allowed including post-call rest day Nİ (0 = unlimited) */
+  maxConsecutiveDaysOff: number;
+  /** Free buffer days strictly BEFORE an approved annual leave block */
+  annualLeaveBufferBefore: number;
+  /** Free buffer days strictly AFTER an approved annual leave block */
+  annualLeaveBufferAfter: number;
+  /** If an employee takes >= 5 consecutive annual leave days, keep preceding weekend free */
+  fiveDayLeavePrevWeekendOff: boolean;
+  /** If an employee takes >= 5 consecutive annual leave days, keep following weekend free */
+  fiveDayLeaveNextWeekendOff: boolean;
+  /** Annual leave counts as 8 worked hours per leave day (fixed per requirement) */
+  annualLeaveHoursPerDay: number;
+  /** Balance weekend/holiday night shifts fairly */
+  balanceWeekends: boolean;
+  /** Balance Friday night shifts fairly */
+  balanceFridays: boolean;
+  /** Whether everyone on the team can see incoming leave/shift requests */
+  shareRequestsWithTeam: boolean;
+  /** Number of distinct work areas the manager oversees (1 = single area) */
+  workAreaCount: number;
+  /** Named work areas when workAreaCount > 1 */
+  workAreas: WorkArea[];
+}
+
+export interface ScheduleCell {
+  /** ShiftDefinition.id OR special code: '' | 'Nİ' | 'Yİ' | 'B' */
+  code: string;
+  /** Assigned work area id when team.rules.workAreas.length > 1 */
+  areaId?: string;
+  locked?: boolean;
+  /** Source hint for UI tooltip */
+  source?: 'manual' | 'request' | 'leave_buffer' | 'leave_weekend' | 'post_call' | 'auto';
+}
+
+export interface MonthSchedule {
+  cells: Record<string, Record<number, ScheduleCell>>; // memberId -> day -> cell (manager draft / live working copy)
+  overrides: Record<number, DayOverride>;
+  generatedAt?: string;
+  published?: boolean;
+  publishedAt?: string;
+  /** Snapshot visible to employees when published=true */
+  publishedCells?: Record<string, Record<number, ScheduleCell>>;
+}
+
+export interface Team {
+  id: string;
+  name: string; // Birim / Ekip adı
+  code: string; // Unique join code (Oturum Kodu)
+  /** Manager-only visible profession field */
+  profession: string;
+  managerId: string;
+  rules: TeamRules;
+  members: TeamMember[];
+  requests: ShiftRequest[];
+  schedules: Record<string, MonthSchedule>; // YYYY-MM -> MonthSchedule
+  createdAt: string;
+}
+
+export interface AppDatabase {
+  users: UserAccount[];
+  teams: Team[];
+  currentUserId: string | null;
+}
+
+export interface CalendarDay {
+  day: number;
+  dateStr: string;
+  weekdayIndex: number; // 0 = Mon ... 6 = Sun
+  weekdayShort: string;
+  weekdayFull: string;
+  isWeekend: boolean;
+  isFriday: boolean;
+  isHoliday: boolean;
+  isHalfDay?: boolean;
+  isAdminLeave?: boolean;
+  adminLeaveHours?: number;
+  holidayName?: string;
+  isToday: boolean;
+  requiredCounts: Record<string, number>; // shiftId -> count
+  hasOverride: boolean;
+}
+
+export interface MemberStats {
+  memberId: string;
+  name: string;
+  exemptFromNight: boolean;
+  countsByShift: Record<string, number>;
+  totalNightShifts: number;
+  weekendHolidayNightShifts: number;
+  fridayNightShifts: number;
+  restDays: number;
+  annualLeaveDays: number;
+  blankOffDays: number; // Boşluk requested/assigned
+  workedHours: number;
+  annualLeaveHours: number; // 8h per annual leave day
+  totalHours: number; // workedHours + annualLeaveHours
+  diffFromAverage: number;
+  overtimeHours: number; // totalHours - mandatoryMonthlyHours
+  areaCounts?: Record<string, number>;
+}
+
+export interface DayCoverage {
+  day: number;
+  actualByShift: Record<string, number>;
+  targetByShift: Record<string, number>;
+  isAllOk: boolean;
+}
+
+export interface FairnessSummary {
+  activeCount: number;
+  minHours: number;
+  maxHours: number;
+  spreadHours: number;
+  averageHours: number;
+  isGapCompliant: boolean;
+  minWeekendShifts: number;
+  maxWeekendShifts: number;
+  totalRequiredSlots: number;
+  totalFilledSlots: number;
+  underfilledDays: number[];
+  comparisonMemberIds: string[];
+  hasBlankOffMembers: boolean;
+  workDays: number;
+  mandatoryMonthlyHours: number;
+}
+
+export type ManagerView = 'schedule' | 'fairness' | 'requests' | 'staff' | 'settings';
+export type EmployeeView = 'schedule' | 'requests';

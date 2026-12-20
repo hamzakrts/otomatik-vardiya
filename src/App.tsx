@@ -1,0 +1,1734 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Copy,
+  Check,
+  Download,
+  EyeOff,
+  Inbox,
+  LogOut,
+  Menu,
+  Pencil,
+  Plus,
+  Printer,
+  RefreshCw,
+  Scale,
+  Send,
+  SlidersHorizontal,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  AppDatabase,
+  DayOverride,
+  ManagerView,
+  MonthSchedule,
+  RequestStatus,
+  ShiftRequest,
+  Team,
+  TeamMember,
+  TeamRules,
+  UserAccount,
+} from './types';
+import {
+  buildMonthCalendar,
+  formatMonthLabel,
+  getMonthKey,
+  getNextMonthKey,
+  getPrevMonthKey,
+  MONTH_NAMES_TR,
+  parseMonthKey,
+} from './utils/calendar';
+import {
+  applyApprovedRequestsToCells,
+  computeScheduleStats,
+  generateFairSchedule,
+} from './utils/scheduler';
+import { downloadPrintableScheduleHtml, downloadTeamScheduleCsv } from './utils/export';
+import { createDefaultRules, generateTeamCode } from './utils/shifts';
+import { buildInitialDatabase } from './data/seed';
+import { AuthScreen } from './components/AuthScreen';
+import { EmployeePortal } from './components/EmployeePortal';
+import { ScheduleGrid } from './components/ScheduleGrid';
+import { FairnessView } from './components/FairnessView';
+import { RequestsView } from './components/RequestsView';
+import { StaffView } from './components/StaffView';
+import { ProfileSettingsView } from './components/ProfileSettingsView';
+import { PrintPreviewModal } from './components/PrintPreviewModal';
+import { PublicSite } from './components/PublicSite';
+import { PublicPageId } from './data/publicContent';
+import { PWAInstallButton } from './components/PWAInstallButton';
+
+type PublicRoute = PublicPageId | 'login' | 'register';
+
+const HASH_TO_ROUTE: Record<string, PublicRoute> = {
+  '': 'home',
+  '/': 'home',
+  '/rehber': 'rehber',
+  '/hakkimizda': 'hakkimizda',
+  '/iletisim': 'iletisim',
+  '/gizlilik-politikasi': 'gizlilik',
+  '/kullanim-kosullari': 'kullanim',
+  '/konu/adil-saat-dengesi': 'topic-adalet',
+  '/konu/vardiya-esnekligi': 'topic-vardiya',
+  '/konu/gunasiri-ve-izin-kurallari': 'topic-gunasiri',
+  '/konu/ekip-sistemi-ve-oturum-kodu': 'topic-ekip',
+  '/konu/sektorler': 'topic-sektorler',
+  '/konu/takvim-ve-resmi-tatiller': 'topic-takvim',
+  '/giris': 'login',
+  '/kaydol': 'register',
+};
+
+const ROUTE_TO_HASH: Record<PublicRoute, string> = {
+  home: '#/',
+  rehber: '#/rehber',
+  hakkimizda: '#/hakkimizda',
+  iletisim: '#/iletisim',
+  gizlilik: '#/gizlilik-politikasi',
+  kullanim: '#/kullanim-kosullari',
+  'topic-adalet': '#/konu/adil-saat-dengesi',
+  'topic-vardiya': '#/konu/vardiya-esnekligi',
+  'topic-gunasiri': '#/konu/gunasiri-ve-izin-kurallari',
+  'topic-ekip': '#/konu/ekip-sistemi-ve-oturum-kodu',
+  'topic-sektorler': '#/konu/sektorler',
+  'topic-takvim': '#/konu/takvim-ve-resmi-tatiller',
+  login: '#/giris',
+  register: '#/kaydol',
+};
+
+function readPublicRouteFromHash(): PublicRoute {
+  const raw = (window.location.hash || '').replace(/^#/, '');
+  return HASH_TO_ROUTE[raw] ?? 'home';
+}
+
+const STORAGE_KEY = 'otomatik_vardiya_db_v2';
+const YEAR_OPTIONS = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
+
+function loadDatabase(): AppDatabase {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AppDatabase;
+      if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.teams)) {
+        return {
+          ...parsed,
+          teams: parsed.teams.map((t) => ({
+            ...t,
+            rules: {
+              ...t.rules,
+              maxConsecutiveAlternateNights:
+                typeof t.rules.maxConsecutiveAlternateNights === 'number'
+                  ? t.rules.maxConsecutiveAlternateNights
+                  : 2,
+              maxConsecutiveDaysOff:
+                typeof t.rules.maxConsecutiveDaysOff === 'number'
+                  ? t.rules.maxConsecutiveDaysOff
+                  : 3,
+              annualLeaveBufferBefore: 0,
+              annualLeaveBufferAfter: 0,
+              shareRequestsWithTeam:
+                typeof t.rules.shareRequestsWithTeam === 'boolean'
+                  ? t.rules.shareRequestsWithTeam
+                  : true,
+              workAreaCount:
+                typeof t.rules.workAreaCount === 'number' ? t.rules.workAreaCount : 1,
+              workAreas: Array.isArray(t.rules.workAreas) ? t.rules.workAreas : [],
+            },
+          })),
+        };
+      }
+    }
+  } catch {
+    // ignore corrupt storage
+  }
+  return buildInitialDatabase();
+}
+
+export default function App() {
+  const [db, setDb] = useState<AppDatabase>(() => loadDatabase());
+  const [managerView, setManagerView] = useState<ManagerView>('schedule');
+  const [monthKey, setMonthKey] = useState<string>(() => {
+    const now = new Date();
+    return getMonthKey(now.getFullYear(), now.getMonth());
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [warningsByKey, setWarningsByKey] = useState<Record<string, string[]>>({});
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
+  const [newTeamModalOpen, setNewTeamModalOpen] = useState(false);
+  const [newTeamName, setNewTeamName] = useState('');
+  const [renameTeamModalOpen, setRenameTeamModalOpen] = useState(false);
+  const [renameTeamValue, setRenameTeamValue] = useState('');
+  const [publicRoute, setPublicRoute] = useState<PublicRoute>(() => readPublicRouteFromHash());
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'info' | 'warn' } | null>(null);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setPublicRoute(readPublicRouteFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigatePublic = useCallback((route: PublicRoute) => {
+    setPublicRoute(route);
+    const nextHash = ROUTE_TO_HASH[route];
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }, []);
+  const [confirmModal, setConfirmModal] = useState<
+    | null
+    | {
+        title: string;
+        description: string;
+        confirmLabel: string;
+        onConfirm: () => void;
+      }
+  >(null);
+
+  const showToast = useCallback(
+    (message: string, tone: 'success' | 'info' | 'warn' = 'success') => {
+      setToast({ message, tone });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    } catch {
+      // ignore quota issues
+    }
+  }, [db]);
+
+  const currentUser = useMemo(
+    () => db.users.find((u) => u.id === db.currentUserId) ?? null,
+    [db.users, db.currentUserId]
+  );
+
+  const currentTeam = useMemo(
+    () => (currentUser ? db.teams.find((t) => t.id === currentUser.teamId) ?? null : null),
+    [db.teams, currentUser]
+  );
+
+  const managedTeams = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'manager') return [];
+    return db.teams.filter(
+      (t) => t.managerId === currentUser.id || t.id === currentUser.teamId
+    );
+  }, [db.teams, currentUser]);
+
+  const { year, monthIndex } = useMemo(() => parseMonthKey(monthKey), [monthKey]);
+  const monthLabel = useMemo(() => formatMonthLabel(monthKey), [monthKey]);
+
+  const updateTeam = useCallback((teamId: string, updater: (team: Team) => Team) => {
+    setDb((prev) => ({
+      ...prev,
+      teams: prev.teams.map((t) => (t.id === teamId ? updater(t) : t)),
+    }));
+  }, []);
+
+  // Calendar days & active schedule derived for current team
+  const rawMonthSchedule: MonthSchedule = useMemo(
+    () => currentTeam?.schedules[monthKey] ?? { cells: {}, overrides: {} },
+    [currentTeam, monthKey]
+  );
+
+  const calendarDays = useMemo(() => {
+    if (!currentTeam) return [];
+    return buildMonthCalendar(year, monthIndex, currentTeam.rules, rawMonthSchedule.overrides);
+  }, [currentTeam, year, monthIndex, rawMonthSchedule.overrides]);
+
+  const activeSchedule: MonthSchedule = useMemo(() => {
+    if (!currentTeam) return { cells: {}, overrides: {} };
+    return {
+      ...rawMonthSchedule,
+      cells: applyApprovedRequestsToCells(
+        currentTeam.members,
+        calendarDays,
+        currentTeam.requests,
+        currentTeam.rules,
+        rawMonthSchedule.cells
+      ),
+    };
+  }, [currentTeam, rawMonthSchedule, calendarDays]);
+
+  const { memberStats, coverage, summary } = useMemo(() => {
+    if (!currentTeam) {
+      return {
+        memberStats: [],
+        coverage: [],
+        summary: {
+          activeCount: 0,
+          minHours: 0,
+          maxHours: 0,
+          spreadHours: 0,
+          averageHours: 0,
+          isGapCompliant: true,
+          minWeekendShifts: 0,
+          maxWeekendShifts: 0,
+          totalRequiredSlots: 0,
+          totalFilledSlots: 0,
+          underfilledDays: [],
+          comparisonMemberIds: [],
+          hasBlankOffMembers: false,
+          workDays: 0,
+          mandatoryMonthlyHours: 0,
+        },
+      };
+    }
+    return computeScheduleStats(currentTeam.members, calendarDays, activeSchedule, currentTeam.rules);
+  }, [currentTeam, calendarDays, activeSchedule]);
+
+  // Draft / Published snapshot state (employees only see the published snapshot)
+  const isSchedulePublished = Boolean(rawMonthSchedule.published && rawMonthSchedule.publishedCells);
+
+  const hasUnpublishedChanges = useMemo(() => {
+    if (!currentTeam || !isSchedulePublished || !rawMonthSchedule.publishedCells) return false;
+    const pub = rawMonthSchedule.publishedCells;
+    for (const m of currentTeam.members) {
+      if (!m.active) continue;
+      for (const d of calendarDays) {
+        const curCode = activeSchedule.cells[m.id]?.[d.day]?.code ?? '';
+        const pubCode = pub[m.id]?.[d.day]?.code ?? '';
+        if (curCode !== pubCode) return true;
+      }
+    }
+    return false;
+  }, [currentTeam, isSchedulePublished, rawMonthSchedule.publishedCells, calendarDays, activeSchedule.cells]);
+
+  const employeeSchedule: MonthSchedule = useMemo(() => {
+    if (!isSchedulePublished || !rawMonthSchedule.publishedCells) {
+      return { cells: {}, overrides: rawMonthSchedule.overrides };
+    }
+    return {
+      ...rawMonthSchedule,
+      cells: rawMonthSchedule.publishedCells,
+    };
+  }, [isSchedulePublished, rawMonthSchedule]);
+
+  const employeeMemberStats = useMemo(() => {
+    if (!currentTeam || !isSchedulePublished) return [];
+    return computeScheduleStats(currentTeam.members, calendarDays, employeeSchedule, currentTeam.rules)
+      .memberStats;
+  }, [currentTeam, isSchedulePublished, calendarDays, employeeSchedule]);
+
+  // Auth handlers
+  const handleLogin = (userId: string) => {
+    setDb((prev) => ({ ...prev, currentUserId: userId }));
+    setManagerView('schedule');
+    const user = db.users.find((u) => u.id === userId);
+    if (user) showToast(`Hoş geldiniz, ${user.name}.`, 'info');
+  };
+
+  const handleLogout = () => {
+    setDb((prev) => ({ ...prev, currentUserId: null }));
+    setMobileMenuOpen(false);
+    navigatePublic('home');
+  };
+
+  const handleRegisterManager = (payload: {
+    name: string;
+    username: string;
+    password: string;
+    teamName: string;
+    teamCode: string;
+    profession: string;
+    rules: TeamRules;
+  }) => {
+    const teamId = `team-${Date.now()}`;
+    const userId = `usr-${Date.now()}`;
+
+    const newUser: UserAccount = {
+      id: userId,
+      name: payload.name,
+      username: payload.username,
+      password: payload.password,
+      role: 'manager',
+      teamId,
+    };
+
+    const newTeam: Team = {
+      id: teamId,
+      name: payload.teamName,
+      code: payload.teamCode,
+      profession: payload.profession,
+      managerId: userId,
+      rules: payload.rules,
+      members: [],
+      requests: [],
+      schedules: {},
+      createdAt: new Date().toISOString(),
+    };
+
+    setDb((prev) => ({
+      users: [...prev.users, newUser],
+      teams: [...prev.teams, newTeam],
+      currentUserId: userId,
+    }));
+    setManagerView('staff');
+    showToast(`Ekibiniz kuruldu. Oturum kodunuz: ${payload.teamCode}`, 'success');
+  };
+
+  const handleRegisterEmployee = (payload: {
+    name: string;
+    username: string;
+    password: string;
+    teamCode: string;
+  }) => {
+    const targetTeam = db.teams.find(
+      (t) => t.code.toUpperCase() === payload.teamCode.toUpperCase()
+    );
+    if (!targetTeam) return;
+
+    const userId = `usr-${Date.now()}`;
+    const memberId = `mb-${Date.now()}`;
+
+    const newUser: UserAccount = {
+      id: userId,
+      name: payload.name,
+      username: payload.username,
+      password: payload.password,
+      role: 'employee',
+      teamId: targetTeam.id,
+      memberId,
+    };
+
+    const newMember: TeamMember = {
+      id: memberId,
+      name: payload.name,
+      active: false,
+      exemptFromNight: false,
+      linkedUserId: userId,
+      joinedViaCode: true,
+      approvalStatus: 'pending',
+    };
+
+    setDb((prev) => ({
+      users: [...prev.users, newUser],
+      teams: prev.teams.map((t) =>
+        t.id === targetTeam.id ? { ...t, members: [...t.members, newMember] } : t
+      ),
+      currentUserId: userId,
+    }));
+    showToast(
+      `Başvurunuz ${targetTeam.name} yöneticisine iletildi. Onaylandığında ekibe dahil olacaksınız.`,
+      'info'
+    );
+  };
+
+  // Multi-team manager handlers
+  const handleSwitchTeam = (teamId: string) => {
+    if (!currentUser) return;
+    setDb((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u.id === currentUser.id ? { ...u, teamId } : u
+      ),
+    }));
+    setMobileMenuOpen(false);
+    const target = db.teams.find((t) => t.id === teamId);
+    if (target) showToast(`${target.name} ekibine geçildi.`, 'info');
+  };
+
+  const handleCreateNewTeam = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || currentUser.role !== 'manager') return;
+    const trimmed = newTeamName.trim();
+    if (!trimmed) return;
+    const newTeamId = `team-${Date.now()}`;
+    const newCode = generateTeamCode(db.teams);
+    const baseRules = currentTeam
+      ? JSON.parse(JSON.stringify(currentTeam.rules)) as TeamRules
+      : createDefaultRules(2);
+
+    const newTeam: Team = {
+      id: newTeamId,
+      name: trimmed,
+      code: newCode,
+      profession: currentTeam?.profession ?? 'Genel',
+      managerId: currentUser.id,
+      rules: baseRules,
+      members: [],
+      requests: [],
+      schedules: {},
+      createdAt: new Date().toISOString(),
+    };
+
+    setDb((prev) => ({
+      ...prev,
+      teams: [...prev.teams, newTeam],
+      users: prev.users.map((u) =>
+        u.id === currentUser.id ? { ...u, teamId: newTeamId } : u
+      ),
+    }));
+    setNewTeamName('');
+    setNewTeamModalOpen(false);
+    setManagerView('staff');
+    setMobileMenuOpen(false);
+    showToast(`${trimmed} ekibi kuruldu · Oturum kodu: ${newCode}`, 'success');
+  };
+
+  const handleOpenRenameTeam = () => {
+    if (!currentTeam) return;
+    setRenameTeamValue(currentTeam.name);
+    setRenameTeamModalOpen(true);
+  };
+
+  const handleConfirmRenameTeam = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentTeam) return;
+    const trimmed = renameTeamValue.trim();
+    if (!trimmed) return;
+    updateTeam(currentTeam.id, (t) => ({ ...t, name: trimmed }));
+    setRenameTeamModalOpen(false);
+    showToast(`Ekip adı “${trimmed}” olarak güncellendi.`, 'success');
+  };
+
+  // Team actions
+  const warningKey = currentTeam ? `${currentTeam.id}_${monthKey}` : '';
+  const currentWarnings = warningKey ? warningsByKey[warningKey] ?? [] : [];
+
+  const handleAutoGenerate = (switchToSchedule = false) => {
+    if (!currentTeam) return;
+    const res = generateFairSchedule(
+      currentTeam.members,
+      calendarDays,
+      currentTeam.requests,
+      currentTeam.rules,
+      activeSchedule
+    );
+
+    updateTeam(currentTeam.id, (t) => ({
+      ...t,
+      schedules: {
+        ...t.schedules,
+        [monthKey]: {
+          ...rawMonthSchedule,
+          cells: res.cells,
+          overrides: rawMonthSchedule.overrides,
+          generatedAt: new Date().toISOString(),
+        },
+      },
+    }));
+
+    setWarningsByKey((prev) => ({ ...prev, [warningKey]: res.warnings }));
+    if (switchToSchedule) setManagerView('schedule');
+
+    const draftNote = isSchedulePublished
+      ? ' · Çalışanlar değişiklikleri siz paylaşana kadar eski listeyi görür.'
+      : ' · Taslak olarak kaydedildi.';
+
+    if (res.spreadHours <= currentTeam.rules.maxHourGap) {
+      showToast(
+        `${monthLabel} çizelgesi oluşturuldu · Saat farkı: ${res.spreadHours}s${draftNote}`,
+        'success'
+      );
+    } else {
+      showToast(
+        `${monthLabel} çizelgesi oluşturuldu · Saat farkı: ${res.spreadHours}s (uyarıları kontrol edin)${draftNote}`,
+        'warn'
+      );
+    }
+  };
+
+  const handlePublishSchedule = () => {
+    if (!currentTeam) return;
+    const snapshot: MonthSchedule['cells'] = JSON.parse(JSON.stringify(activeSchedule.cells));
+    updateTeam(currentTeam.id, (t) => {
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      return {
+        ...t,
+        schedules: {
+          ...t.schedules,
+          [monthKey]: {
+            ...currentMonth,
+            cells: activeSchedule.cells,
+            published: true,
+            publishedAt: new Date().toISOString(),
+            publishedCells: snapshot,
+          },
+        },
+      };
+    });
+    showToast(
+      `${monthLabel} çizelgesi çalışanlarla paylaşıldı. İstediğiniz zaman güncelleyip yeniden paylaşabilir veya geri alabilirsiniz.`,
+      'success'
+    );
+  };
+
+  const handleUnpublishSchedule = () => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => {
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      return {
+        ...t,
+        schedules: {
+          ...t.schedules,
+          [monthKey]: {
+            ...currentMonth,
+            published: false,
+            publishedAt: undefined,
+            publishedCells: undefined,
+          },
+        },
+      };
+    });
+    showToast(
+      `${monthLabel} çizelgesi paylaşımı geri alındı. Liste artık yalnızca size görünür (taslak).`,
+      'info'
+    );
+  };
+
+  const handleClearUnlocked = () => {
+    if (!currentTeam) return;
+    setConfirmModal({
+      title: `${monthLabel} çizelgesini temizle`,
+      description:
+        'Kilitsiz tüm vardiya atamaları temizlenir. Onaylı talepler, yıllık izin boşlukları ve elle kilitlediğiniz hücreler korunur.',
+      confirmLabel: 'Temizle',
+      onConfirm: () => {
+        const nextCells: MonthSchedule['cells'] = {};
+        for (const m of currentTeam.members) {
+          nextCells[m.id] = {};
+          for (const d of calendarDays) {
+            const prev = activeSchedule.cells[m.id]?.[d.day];
+            nextCells[m.id][d.day] = prev?.locked ? { ...prev } : { code: '', locked: false };
+          }
+        }
+        updateTeam(currentTeam.id, (t) => ({
+          ...t,
+          schedules: {
+            ...t.schedules,
+            [monthKey]: { ...rawMonthSchedule, cells: nextCells },
+          },
+        }));
+        setWarningsByKey((prev) => ({ ...prev, [warningKey]: [] }));
+        setConfirmModal(null);
+        showToast('Kilitsiz atamalar temizlendi.', 'info');
+      },
+    });
+  };
+
+  const handleUpdateCell = (
+    memberId: string,
+    day: number,
+    code: string,
+    locked: boolean,
+    areaId?: string
+  ) => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => {
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      const merged = applyApprovedRequestsToCells(
+        t.members,
+        calendarDays,
+        t.requests,
+        t.rules,
+        currentMonth.cells
+      );
+      if (!merged[memberId]) merged[memberId] = {};
+      const isOff = code === '' || code === 'Nİ' || code === 'Yİ' || code === 'B';
+      merged[memberId][day] = {
+        code,
+        locked,
+        source: 'manual',
+        areaId: isOff ? undefined : areaId,
+      };
+      return {
+        ...t,
+        schedules: {
+          ...t.schedules,
+          [monthKey]: { ...currentMonth, cells: merged },
+        },
+      };
+    });
+  };
+
+  const handleUpdateDayOverride = (day: number, override: DayOverride | null) => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => {
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      const nextOverrides = { ...currentMonth.overrides };
+      if (override === null) delete nextOverrides[day];
+      else nextOverrides[day] = override;
+      return {
+        ...t,
+        schedules: {
+          ...t.schedules,
+          [monthKey]: { ...currentMonth, overrides: nextOverrides },
+        },
+      };
+    });
+    showToast(`${day} ${monthLabel} gün ayarı güncellendi.`, 'info');
+  };
+
+  const handleAddRequest = (
+    req: Omit<ShiftRequest, 'id' | 'teamId' | 'createdAt' | 'status'> & { status?: RequestStatus }
+  ) => {
+    if (!currentTeam) return;
+    const newReq: ShiftRequest = {
+      id: `req-${Date.now()}`,
+      teamId: currentTeam.id,
+      memberId: req.memberId,
+      type: req.type,
+      dates: [...req.dates].sort(),
+      status: req.status ?? 'bekliyor',
+      note: req.note,
+      createdAt: new Date().toISOString(),
+    };
+    updateTeam(currentTeam.id, (t) => ({ ...t, requests: [newReq, ...t.requests] }));
+    showToast(
+      newReq.status === 'onaylandi'
+        ? 'Talep onaylanarak çizelge şablonuna eklendi.'
+        : 'Talebiniz yönetici onayına gönderildi.',
+      'success'
+    );
+  };
+
+  const handleUpdateRequestStatus = (reqId: string, status: RequestStatus) => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => ({
+      ...t,
+      requests: t.requests.map((r) => (r.id === reqId ? { ...r, status } : r)),
+    }));
+    showToast(
+      status === 'onaylandi'
+        ? 'Talep onaylandı ve çizelge şablonuna işlendi.'
+        : status === 'reddedildi'
+        ? 'Talep reddedildi.'
+        : 'Talep beklemeye alındı.',
+      'info'
+    );
+  };
+
+  const handleDeleteRequest = (reqId: string) => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => ({
+      ...t,
+      requests: t.requests.filter((r) => r.id !== reqId),
+    }));
+    showToast('Talep silindi.', 'info');
+  };
+
+  const handleAddMember = (name: string, exemptFromNight: boolean) => {
+    if (!currentTeam) return;
+    const m: TeamMember = {
+      id: `mb-${Date.now()}`,
+      name,
+      active: true,
+      exemptFromNight,
+      joinedViaCode: false,
+    };
+    updateTeam(currentTeam.id, (t) => ({ ...t, members: [...t.members, m] }));
+    showToast(`${name} ekibe eklendi.`, 'success');
+  };
+
+  const handleUpdateMember = (memberId: string, patch: Partial<TeamMember>) => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => ({
+      ...t,
+      members: t.members.map((m) => (m.id === memberId ? { ...m, ...patch } : m)),
+    }));
+  };
+
+  const handleApproveMember = (memberId: string) => {
+    if (!currentTeam) return;
+    const target = currentTeam.members.find((m) => m.id === memberId);
+    if (!target) return;
+    updateTeam(currentTeam.id, (t) => ({
+      ...t,
+      members: t.members.map((m) =>
+        m.id === memberId ? { ...m, approvalStatus: 'approved', active: true } : m
+      ),
+    }));
+    showToast(`${target.name} ekibe kabul edildi.`, 'success');
+  };
+
+  const handleRejectMember = (memberId: string) => {
+    if (!currentTeam) return;
+    const target = currentTeam.members.find((m) => m.id === memberId);
+    if (!target) return;
+    setConfirmModal({
+      title: 'Katılım başvurusunu reddet',
+      description: `${target.name} adlı kişinin ekibe katılım başvurusu reddedilip kaldırılsın mı?`,
+      confirmLabel: 'Reddet',
+      onConfirm: () => {
+        updateTeam(currentTeam.id, (t) => ({
+          ...t,
+          members: t.members.filter((m) => m.id !== memberId),
+        }));
+        setConfirmModal(null);
+        showToast(`${target.name} katılım başvurusu reddedildi.`, 'info');
+      },
+    });
+  };
+
+  const handleDeleteMember = (memberId: string) => {
+    if (!currentTeam) return;
+    const target = currentTeam.members.find((m) => m.id === memberId);
+    if (!target) return;
+    setConfirmModal({
+      title: 'Çalışanı ekipten çıkar',
+      description: `${target.name} ekip listesinden ve ilgili taleplerden kaldırılsın mı?`,
+      confirmLabel: 'Çıkar',
+      onConfirm: () => {
+        updateTeam(currentTeam.id, (t) => ({
+          ...t,
+          members: t.members.filter((m) => m.id !== memberId),
+          requests: t.requests.filter((r) => r.memberId !== memberId),
+        }));
+        setConfirmModal(null);
+        showToast(`${target.name} ekipten çıkarıldı.`, 'info');
+      },
+    });
+  };
+
+  const handleDeleteMembersBulk = (memberIds: string[]) => {
+    if (!currentTeam || memberIds.length === 0) return;
+    const idSet = new Set(memberIds);
+    setConfirmModal({
+      title: `${memberIds.length} çalışanı ekipten çıkar`,
+      description: `Seçili ${memberIds.length} kişi ekip listesinden ve ilgili taleplerden kalıcı olarak kaldırılsın mı?`,
+      confirmLabel: 'Hepsini Çıkar',
+      onConfirm: () => {
+        updateTeam(currentTeam.id, (t) => ({
+          ...t,
+          members: t.members.filter((m) => !idSet.has(m.id)),
+          requests: t.requests.filter((r) => !idSet.has(r.memberId)),
+        }));
+        setConfirmModal(null);
+        showToast(`${memberIds.length} çalışan ekipten çıkarıldı.`, 'info');
+      },
+    });
+  };
+
+  const handleResetAllData = () => {
+    setConfirmModal({
+      title: 'Örnek verileri geri yükle',
+      description:
+        'Tüm yerel hesaplar, ekipler ve çizelgeler silinip başlangıç Acil Servis örnek verisi yüklenecek.',
+      confirmLabel: 'Sıfırla',
+      onConfirm: () => {
+        window.localStorage.removeItem(STORAGE_KEY);
+        const fresh = buildInitialDatabase();
+        setDb(fresh);
+        setConfirmModal(null);
+        showToast('Örnek veriler yüklendi.', 'success');
+      },
+    });
+  };
+
+  const handleCopyHeaderCode = () => {
+    if (!currentTeam) return;
+    navigator.clipboard?.writeText(currentTeam.code).catch(() => {});
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 2000);
+    showToast(`Oturum kodu kopyalandı: ${currentTeam.code}`, 'info');
+  };
+
+  // If no active account session, show PublicSite or AuthScreen
+  if (!currentUser || !currentTeam) {
+    if (publicRoute === 'login' || publicRoute === 'register') {
+      return (
+        <>
+          <AuthScreen
+            key={publicRoute}
+            teams={db.teams}
+            users={db.users}
+            initialMode={publicRoute}
+            onBackToHome={() => navigatePublic('home')}
+            onLogin={handleLogin}
+            onRegisterManager={handleRegisterManager}
+            onRegisterEmployee={handleRegisterEmployee}
+          />
+          {toast && (
+            <div
+              role="status"
+              className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-md z-50 px-4 py-2.5 rounded-lg border shadow-lg text-xs font-medium bg-slate-900 text-white border-slate-700"
+            >
+              {toast.message}
+            </div>
+          )}
+        </>
+      );
+    }
+
+    return (
+      <>
+        <PublicSite
+          page={publicRoute}
+          onNavigate={(p) => navigatePublic(p)}
+          onOpenAuth={(mode) => navigatePublic(mode)}
+        />
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-md z-50 px-4 py-2.5 rounded-lg border shadow-lg text-xs font-medium bg-slate-900 text-white border-slate-700"
+          >
+            {toast.message}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const pendingReqCount = currentTeam.requests.filter((r) => r.status === 'bekliyor').length;
+  const pendingMemberCount = currentTeam.members.filter(
+    (m) => m.approvalStatus === 'pending'
+  ).length;
+
+  // Shared Month Picker element
+  const monthPicker = (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => setMonthKey(getPrevMonthKey(monthKey))}
+        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+        aria-label="Önceki ay"
+      >
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+      <div className="flex items-center gap-0.5">
+        <select
+          value={monthIndex}
+          onChange={(e) => setMonthKey(getMonthKey(year, Number(e.target.value)))}
+          className="bg-transparent hover:bg-slate-100 px-2 py-1 rounded-md text-sm font-semibold text-slate-900 focus:outline-none cursor-pointer"
+        >
+          {MONTH_NAMES_TR.map((nm, idx) => (
+            <option key={nm} value={idx}>
+              {nm}
+            </option>
+          ))}
+        </select>
+        <select
+          value={year}
+          onChange={(e) => setMonthKey(getMonthKey(Number(e.target.value), monthIndex))}
+          className="bg-transparent hover:bg-slate-100 px-1.5 py-1 rounded-md text-sm font-mono font-semibold text-slate-900 focus:outline-none cursor-pointer"
+        >
+          {YEAR_OPTIONS.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+      </div>
+      <button
+        type="button"
+        onClick={() => setMonthKey(getNextMonthKey(monthKey))}
+        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+        aria-label="Sonraki ay"
+      >
+        <ChevronRight className="w-4 h-4" />
+      </button>
+    </div>
+  );
+
+  // EMPLOYEE VIEW
+  if (currentUser.role === 'employee') {
+    const myMemberRecord = currentTeam.members.find(
+      (m) => m.id === currentUser.memberId || m.linkedUserId === currentUser.id
+    );
+
+    // Block access until manager approves (or if removed from the team)
+    if (!myMemberRecord || myMemberRecord.approvalStatus === 'pending') {
+      const isPending = myMemberRecord?.approvalStatus === 'pending';
+      return (
+        <div className="min-h-screen bg-[#F6F8FA] text-[#0F172A] flex flex-col">
+          <header className="h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+            <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+              Otomatik <span className="text-teal-700">Vardiya</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <PWAInstallButton variant="outline" label="Uygulamayı İndir" />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Çıkış</span>
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
+              <div
+                className={`w-12 h-12 rounded-full mx-auto flex items-center justify-center ${
+                  isPending ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                {isPending ? <Clock className="w-6 h-6" /> : <Users className="w-6 h-6" />}
+              </div>
+              <h1 className="text-lg font-bold text-slate-900">
+                {isPending ? 'Yönetici Onayı Bekleniyor' : 'Ekipte Yer Almıyorsunuz'}
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {isPending ? (
+                  <>
+                    <strong>{currentTeam.name}</strong> ekibine (<span className="font-mono font-semibold">{currentTeam.code}</span>) katılım başvurunuz iletildi. Yönetici onayladığında çizelge ve talep ekranları otomatik açılacaktır.
+                  </>
+                ) : (
+                  <>
+                    <strong>{currentTeam.name}</strong> ekibinden çıkarıldınız veya başvurunuz reddedildi. Tekrar katılmak için yöneticinizle iletişime geçebilirsiniz.
+                  </>
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                Çıkış Yap
+              </button>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-[#F6F8FA] text-[#0F172A] flex flex-col">
+        <header className="h-16 bg-white border-b border-slate-200 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+              Otomatik <span className="text-teal-700">Vardiya</span>
+            </span>
+            <span className="text-slate-300 hidden sm:inline" aria-hidden="true">|</span>
+            <div className="hidden sm:block">{monthPicker}</div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton variant="outline" label="Uygulamayı İndir" className="hidden sm:inline-flex" />
+            <span className="hidden md:inline text-xs text-slate-600 truncate max-w-[160px]">
+              {currentUser.name}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="sm:hidden">Çıkış</span>
+              <span className="hidden sm:inline">Çıkış / Hesap Değiştir</span>
+            </button>
+          </div>
+        </header>
+
+        <div className="sm:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
+          {monthPicker}
+          <PWAInstallButton variant="outline" label="İndir" />
+        </div>
+
+        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          <EmployeePortal
+            user={currentUser}
+            team={currentTeam}
+            monthKey={monthKey}
+            monthLabel={monthLabel}
+            calendarDays={calendarDays}
+            schedule={employeeSchedule}
+            memberStats={employeeMemberStats}
+            isSchedulePublished={isSchedulePublished}
+            publishedAt={rawMonthSchedule.publishedAt}
+            onSubmitRequest={handleAddRequest}
+            onDeleteRequest={handleDeleteRequest}
+          />
+        </main>
+
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-md z-50 px-4 py-2.5 rounded-lg border shadow-lg text-xs font-medium bg-emerald-950 text-emerald-50 border-emerald-800"
+          >
+            {toast.message}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // MANAGER VIEW
+  const navItems: {
+    id: ManagerView;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+    meta?: string;
+  }[] = [
+    { id: 'schedule', label: 'Çizelge', icon: Calendar },
+    { id: 'fairness', label: 'Adalet Analizi', icon: Scale },
+    {
+      id: 'requests',
+      label: 'Gelen Talepler',
+      icon: Inbox,
+      meta: pendingReqCount > 0 ? String(pendingReqCount) : undefined,
+    },
+    {
+      id: 'staff',
+      label: 'Ekip Listesi',
+      icon: Users,
+      meta:
+        pendingMemberCount > 0
+          ? `${pendingMemberCount} onay`
+          : String(
+              currentTeam.members.filter(
+                (m) => m.active && m.approvalStatus !== 'pending'
+              ).length
+            ),
+    },
+    { id: 'settings', label: 'Profil ve Ayarlar', icon: SlidersHorizontal },
+  ];
+
+  const isMonthEmpty = summary.totalFilledSlots === 0 && summary.totalRequiredSlots > 0;
+
+  return (
+    <div className="min-h-screen flex bg-[#F6F8FA] text-[#0F172A]">
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 lg:hidden no-print"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Manager Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[240px] bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 no-print ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between shrink-0">
+          <button
+            type="button"
+            onClick={() => setManagerView('schedule')}
+            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap"
+          >
+            Otomatik <span className="text-teal-700">Vardiya</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-1 text-slate-500"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = managerView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setManagerView(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-teal-50 text-teal-900'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${active ? 'text-teal-700' : 'text-slate-400'}`}
+                  />
+                  <span>{item.label}</span>
+                </span>
+                {item.meta && (
+                  <span
+                    className={`text-xs font-mono tabular-nums ${
+                      item.id === 'requests' && pendingReqCount > 0
+                        ? 'text-amber-700 font-semibold'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {item.meta}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Multi-Team Switcher, Create New Team & Join Code */}
+        <div className="p-4 border-t border-slate-200 space-y-2.5">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium text-slate-500 truncate">
+                Yönetilen Ekip ({managedTeams.length})
+              </span>
+              <button
+                type="button"
+                onClick={handleOpenRenameTeam}
+                className="p-1 text-slate-400 hover:text-teal-800 rounded transition-colors"
+                title="Ekip adını değiştir"
+                aria-label="Ekip adını değiştir"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            </div>
+
+            {managedTeams.length > 1 ? (
+              <select
+                value={currentTeam.id}
+                onChange={(e) => handleSwitchTeam(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+              >
+                {managedTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="text-xs font-semibold text-slate-900 truncate">
+                {currentTeam.name}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setNewTeamName('');
+                setNewTeamModalOpen(true);
+              }}
+              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200/80 rounded-md transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Yeni Ekip Kur
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyHeaderCode}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md bg-slate-50 border border-slate-200 hover:border-teal-300 text-xs transition-colors"
+              title="Oturum kodunu kopyala"
+            >
+              <span className="text-slate-500">Kod</span>
+              <span className="font-mono font-bold tracking-wider text-teal-900 inline-flex items-center gap-1.5">
+                {currentTeam.code}
+                {copiedCode ? <Check className="w-3 h-3 text-emerald-700" /> : <Copy className="w-3 h-3 text-slate-400" />}
+              </span>
+            </button>
+          </div>
+
+          <PWAInstallButton variant="menu" label="Uygulamayı İndir" />
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Çıkış / Hesap Değiştir</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="h-16 bg-white border-b border-slate-200 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 -ml-1.5 text-slate-600 hover:text-slate-900 rounded-lg shrink-0"
+              aria-label="Menüyü aç"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="hidden sm:block">{monthPicker}</div>
+            <span className="sm:hidden text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap truncate">
+              Otomatik <span className="text-teal-700">Vardiya</span>
+            </span>
+            <span className="hidden md:inline text-slate-300" aria-hidden="true">/</span>
+            <span className="hidden md:inline text-sm text-slate-500 truncate whitespace-nowrap">
+              {navItems.find((n) => n.id === managerView)?.label}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {managerView === 'schedule' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleClearUnlocked}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Temizle</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadTeamScheduleCsv(
+                      currentTeam,
+                      monthKey,
+                      calendarDays,
+                      activeSchedule,
+                      memberStats
+                    );
+                    showToast(`${monthLabel} çizelgesi CSV olarak indirildi.`, 'success');
+                  }}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV İndir</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPrintPreview(true)}
+                  aria-label="Yazdır"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Yazdır</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleAutoGenerate(true)}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span className="sm:hidden">Dağıt</span>
+              <span className="hidden sm:inline">Otomatik Dağıt</span>
+            </button>
+          </div>
+        </header>
+
+        <div className="sm:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 no-print">
+          {monthPicker}
+          {managerView === 'schedule' && (
+            <button
+              type="button"
+              onClick={() => {
+                downloadTeamScheduleCsv(
+                  currentTeam,
+                  monthKey,
+                  calendarDays,
+                  activeSchedule,
+                  memberStats
+                );
+                showToast(`${monthLabel} çizelgesi CSV olarak indirildi.`, 'success');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md whitespace-nowrap"
+            >
+              <Download className="w-3 h-3" />
+              <span>CSV</span>
+            </button>
+          )}
+        </div>
+
+        <main
+          className={`flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto ${
+            showPrintPreview ? 'no-print' : ''
+          }`}
+        >
+          {managerView === 'schedule' && currentTeam.members.length > 0 && !isMonthEmpty && (
+            <div
+              className={`mb-4 rounded-lg border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print ${
+                !isSchedulePublished
+                  ? 'bg-amber-50/70 border-amber-200'
+                  : hasUnpublishedChanges
+                  ? 'bg-sky-50/70 border-sky-200'
+                  : 'bg-emerald-50/60 border-emerald-200'
+              }`}
+            >
+              <div className="text-xs text-slate-800">
+                {!isSchedulePublished ? (
+                  <>
+                    <strong className="font-semibold text-amber-900">Taslak:</strong>{' '}
+                    Bu çizelge henüz yalnızca size görünüyor. Memnun olduğunuzda çalışanlarla paylaşabilirsiniz.
+                  </>
+                ) : hasUnpublishedChanges ? (
+                  <>
+                    <strong className="font-semibold text-sky-900">Paylaşılmamış değişiklik var:</strong>{' '}
+                    Çalışanlar hâlâ önceki paylaştığınız listeyi görüyor.
+                  </>
+                ) : (
+                  <>
+                    <strong className="font-semibold text-emerald-900">Çalışanlarla paylaşıldı</strong>
+                    {rawMonthSchedule.publishedAt && (
+                      <span className="text-emerald-800">
+                        {' '}
+                        ·{' '}
+                        {new Date(rawMonthSchedule.publishedAt).toLocaleString('tr-TR', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                    )}
+                    <span className="text-slate-600">
+                      {' '}
+                      · Değişiklik yaparsanız tekrar paylaşana kadar eski liste görünür.
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+                {isSchedulePublished && (
+                  <button
+                    type="button"
+                    onClick={handleUnpublishSchedule}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Paylaşımı Geri Al</span>
+                  </button>
+                )}
+                {(!isSchedulePublished || hasUnpublishedChanges) && (
+                  <button
+                    type="button"
+                    onClick={handlePublishSchedule}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>
+                      {hasUnpublishedChanges ? 'Değişiklikleri Paylaş' : 'Çalışanlarla Paylaş'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {managerView === 'schedule' && isMonthEmpty && currentTeam.members.length > 0 && (
+            <div className="mb-4 bg-teal-50/80 border border-teal-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+              <div className="text-xs text-teal-900">
+                <strong>{monthLabel}</strong> takvimi hazır. Onaylı talepler ve vardiya kurallarınızla taslak çizelge oluşturabilirsiniz.
+              </div>
+              <button
+                type="button"
+                onClick={() => handleAutoGenerate()}
+                className="px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md whitespace-nowrap"
+              >
+                {monthLabel} Çizelgesini Oluştur
+              </button>
+            </div>
+          )}
+
+          {managerView === 'schedule' && (
+            <ScheduleGrid
+              team={currentTeam}
+              monthLabel={monthLabel}
+              calendarDays={calendarDays}
+              schedule={activeSchedule}
+              memberStats={memberStats}
+              coverage={coverage}
+              summary={summary}
+              warnings={currentWarnings}
+              onDismissWarnings={() =>
+                setWarningsByKey((prev) => ({ ...prev, [warningKey]: [] }))
+              }
+              onUpdateCell={handleUpdateCell}
+              onUpdateDayOverride={handleUpdateDayOverride}
+              onNavigateView={(v) => setManagerView(v)}
+            />
+          )}
+
+          {managerView === 'fairness' && (
+            <FairnessView
+              team={currentTeam}
+              monthLabel={monthLabel}
+              memberStats={memberStats}
+              summary={summary}
+              onNavigateSettings={() => setManagerView('settings')}
+            />
+          )}
+
+          {managerView === 'requests' && (
+            <RequestsView
+              team={currentTeam}
+              monthKey={monthKey}
+              monthLabel={monthLabel}
+              onAddRequest={handleAddRequest}
+              onUpdateStatus={handleUpdateRequestStatus}
+              onDeleteRequest={handleDeleteRequest}
+            />
+          )}
+
+          {managerView === 'staff' && (
+            <StaffView
+              team={currentTeam}
+              onAddMember={handleAddMember}
+              onUpdateMember={handleUpdateMember}
+              onApproveMember={handleApproveMember}
+              onRejectMember={handleRejectMember}
+              onDeleteMember={handleDeleteMember}
+              onDeleteMembersBulk={handleDeleteMembersBulk}
+            />
+          )}
+
+          {managerView === 'settings' && (
+            <ProfileSettingsView
+              team={currentTeam}
+              managerName={currentUser.name}
+              monthLabel={monthLabel}
+              onUpdateTeamMeta={(patch) => updateTeam(currentTeam.id, (t) => ({ ...t, ...patch }))}
+              onSaveRules={(newRules, regenerateAfter) => {
+                if (regenerateAfter) {
+                  const freshCal = buildMonthCalendar(
+                    year,
+                    monthIndex,
+                    newRules,
+                    rawMonthSchedule.overrides
+                  );
+                  const res = generateFairSchedule(
+                    currentTeam.members,
+                    freshCal,
+                    currentTeam.requests,
+                    newRules,
+                    activeSchedule
+                  );
+                  updateTeam(currentTeam.id, (t) => ({
+                    ...t,
+                    rules: newRules,
+                    schedules: {
+                      ...t.schedules,
+                      [monthKey]: {
+                        ...rawMonthSchedule,
+                        cells: res.cells,
+                        overrides: rawMonthSchedule.overrides,
+                        generatedAt: new Date().toISOString(),
+                      },
+                    },
+                  }));
+                  setWarningsByKey((prev) => ({ ...prev, [warningKey]: res.warnings }));
+                  setManagerView('schedule');
+                  showToast(
+                    `Ayarlar güncellendi ve ${monthLabel} çizelgesi yeniden oluşturuldu.`,
+                    res.spreadHours <= newRules.maxHourGap ? 'success' : 'warn'
+                  );
+                } else {
+                  updateTeam(currentTeam.id, (t) => ({ ...t, rules: newRules }));
+                  showToast(
+                    'Ayarlar güncellendi. Sonraki tüm listeler bu kurallara göre oluşturulacak.',
+                    'success'
+                  );
+                }
+              }}
+              onRegenerateNow={() => handleAutoGenerate(true)}
+              onResetAllData={handleResetAllData}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Create New Team Modal */}
+      {newTeamModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print"
+          onClick={() => setNewTeamModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateNewTeam}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white border border-slate-200 rounded-xl shadow-xl p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Yeni Ekip Kur</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Aynı yönetici hesabıyla birden çok ekip yönetebilirsiniz. Yeni ekibe özel bir oturum kodu oluşturulacaktır.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewTeamModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">Yeni Ekip Adı</span>
+              <input
+                type="text"
+                autoFocus
+                required
+                value={newTeamName}
+                onChange={(e) => setNewTeamName(e.target.value)}
+                placeholder="Örn. Yoğun Bakım 2. Ekip"
+                className="mt-1.5 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+              />
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setNewTeamModalOpen(false)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+              >
+                Ekibi Oluştur
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Rename Team Modal */}
+      {renameTeamModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print"
+          onClick={() => setRenameTeamModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmRenameTeam}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white border border-slate-200 rounded-xl shadow-xl p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">Ekip Adını Değiştir</h3>
+              <button
+                type="button"
+                onClick={() => setRenameTeamModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">Ekip Adı</span>
+              <input
+                type="text"
+                autoFocus
+                required
+                value={renameTeamValue}
+                onChange={(e) => setRenameTeamValue(e.target.value)}
+                className="mt-1.5 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+              />
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRenameTeamModalOpen(false)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+              >
+                Kaydet
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirmation Modal */}
+      {confirmModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print"
+          onClick={() => setConfirmModal(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-white border border-slate-200 rounded-lg shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-semibold text-slate-900">{confirmModal.title}</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">{confirmModal.description}</p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={confirmModal.onConfirm}
+                className="px-4 py-2 text-xs font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg"
+              >
+                {confirmModal.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Print Preview Modal */}
+      {showPrintPreview && (
+        <PrintPreviewModal
+          team={currentTeam}
+          monthLabel={monthLabel}
+          calendarDays={calendarDays}
+          schedule={activeSchedule}
+          memberStats={memberStats}
+          summary={summary}
+          onDownloadHtml={() => {
+            downloadPrintableScheduleHtml(
+              currentTeam,
+              monthKey,
+              calendarDays,
+              activeSchedule,
+              memberStats,
+              summary
+            );
+            showToast(
+              `${monthLabel} yazdırılabilir dosyası (.html) indirildi. Açıp PDF veya yazıcıya gönderebilirsiniz.`,
+              'success'
+            );
+          }}
+          onDownloadCsv={() => {
+            downloadTeamScheduleCsv(
+              currentTeam,
+              monthKey,
+              calendarDays,
+              activeSchedule,
+              memberStats
+            );
+            showToast(`${monthLabel} çizelgesi CSV olarak indirildi.`, 'success');
+          }}
+          onClose={() => setShowPrintPreview(false)}
+        />
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-md z-50 px-4 py-2.5 rounded-lg border shadow-lg text-xs font-medium no-print ${
+            toast.tone === 'success'
+              ? 'bg-emerald-950 text-emerald-50 border-emerald-800'
+              : toast.tone === 'warn'
+              ? 'bg-amber-950 text-amber-50 border-amber-800'
+              : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+}

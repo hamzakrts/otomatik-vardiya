@@ -1,0 +1,8 @@
+{
+  "name": "Remix Otomatik Vardiya",
+  "description": "Sağlık çalışanları için yıllık ve ücretsiz izin yönetimli, en fazla 16 saat fark garantili ve adil dağılımlı aylık vardiya ve nöbet planlama uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
