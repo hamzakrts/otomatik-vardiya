@@ -27,10 +27,31 @@
   <body class="bg-[#F6F8FA] text-[#0F172A] antialiased selection:bg-teal-100 selection:text-teal-900">
     <div id="root"></div>
     <script>
-      // Right after a deploy an edge may still hand out the previous page, whose
-      // script file no longer exists. Reload once past the cache instead of a white screen.
+      // Right after a deploy, for a minute or two, an edge may hand out one release's
+      // page and another release's files, so a script is missing and the page stays white.
+      // Show a short message and reload past the cache a few times, waiting longer each
+      // time, until page and files match. Gives up after the last try (no reload loop).
       (function () {
         var KEY = 'ov_stale_asset_reload';
+        var WAITS = [800, 3000, 8000, 15000, 30000];
+        function tries() {
+          try {
+            var v = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+            // a try older than 5 minutes is from an earlier visit
+            return v && Date.now() - v.at < 300000 ? v.n : 0;
+          } catch (err) {
+            return 0;
+          }
+        }
+        function say(text) {
+          var root = document.getElementById('root');
+          if (root && !root.firstChild) {
+            root.innerHTML =
+              '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif;color:#334155;text-align:center;padding:24px">' +
+              text +
+              '</div>';
+          }
+        }
         window.addEventListener(
           'error',
           function (e) {
@@ -38,16 +59,26 @@
             if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
             var url = t.src || t.href || '';
             if (url.indexOf('/assets/') === -1) return;
+            var n = tries();
+            if (n >= WAITS.length) {
+              say('Sayfa yüklenemedi. Lütfen birazdan sayfayı yenileyin.');
+              return;
+            }
             try {
-              if (sessionStorage.getItem(KEY)) return;
-              sessionStorage.setItem(KEY, '1');
+              sessionStorage.setItem(KEY, JSON.stringify({ n: n + 1, at: Date.now() }));
             } catch (err) {}
-            location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+            say('Yeni sürüm yükleniyor…');
+            setTimeout(function () {
+              location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+            }, WAITS[n]);
           },
           true
         );
         window.addEventListener('load', function () {
           setTimeout(function () {
+            var root = document.getElementById('root');
+            // only a page that really started counts as recovered
+            if (!root || !root.querySelector('[data-app-root], header, main, nav')) return;
             try { sessionStorage.removeItem(KEY); } catch (err) {}
             if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
           }, 4000);
