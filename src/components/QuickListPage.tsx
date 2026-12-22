@@ -218,7 +218,11 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
     setEditing({ name, date });
   };
 
-  const manualCount = Object.values(draft.manual).reduce((a, m) => a + Object.keys(m).length, 0);
+  const dateSet = new Set(dates);
+  const manualCount = names.reduce(
+    (a, n) => a + Object.keys(draft.manual[n] ?? {}).filter((d) => dateSet.has(d)).length,
+    0
+  );
 
   const handleCopy = async () => {
     if (!result) return;
