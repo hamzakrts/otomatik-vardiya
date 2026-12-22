@@ -152,7 +152,7 @@ export interface WeekendBalanceReport {
   zeroNotes: string[];
   assignmentNotes: string[];
   /** Spreads of nöbet / mesai / günaşırı counts between people (same report as Hızlı Liste) */
-  balance?: { dutySpread: number; mesaiSpread: number; alternateSpread: number; offViolations: number };
+  balance?: { dutySpread: number; mesaiSpread: number; alternateSpread: number; offViolations: number; overtimeSpread?: number };
   people?: { memberId: string; name: string; duty: number; mesai: number; alternate: number; note?: string }[];
 }
 

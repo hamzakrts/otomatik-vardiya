@@ -1381,8 +1381,13 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                   Kişiler arası fark: nöbet <b className={result.balance.dutySpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.dutySpread}</b>
                   {' · '}mesai <b className={result.balance.mesaiSpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.mesaiSpread}</b>
                   {' · '}günaşırı <b className={result.balance.alternateSpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.alternateSpread}</b>
+                  {typeof result.balance.overtimeSpread === 'number' && (
+                    <>
+                      {' · '}fazla mesai <b data-testid="quick-ot-spread">{String(result.balance.overtimeSpread).replace('.', ',')} sa</b>
+                    </>
+                  )}
                   {result.balance.offViolations > 0 && <> · boş gün sınırı aşımı <b className="text-amber-800">{result.balance.offViolations}</b></>}
-                  <span className="text-slate-500"> (izinli ya da raporlu kişiler müsait günlerine göre değerlendirilir)</span>
+                  <span className="text-slate-500"> (izin ve rapor zorunlu saatten düşülür; fazla mesai = çalışılan − zorunlu)</span>
                 </p>
               )}
               <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">

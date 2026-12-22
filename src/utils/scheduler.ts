@@ -602,16 +602,29 @@ export function generateFairSchedule(
     if (code && quickById.has(code)) prevLast[engineNames[p]] = code;
   });
 
-  const engineDays: QuickDayInfo[] = calendarDays.map((day) => {
-    const weekendLike = day.isWeekend || day.isHoliday;
-    const base = weekendLike ? 0 : day.isHalfDay ? QUICK_DAILY_HOURS / 2 : QUICK_DAILY_HOURS;
-    return {
-      dateStr: day.dateStr,
-      weekday: day.weekdayIndex,
-      weekendLike,
-      holidayName: day.holidayName,
-      requiredHours: Math.max(0, base - (day.isAdminLeave ? day.adminLeaveHours ?? QUICK_DAILY_HOURS : 0)),
-    };
+  // Owed hours exactly as the team's tally counts them (computeMonthlyWorkHours; Yİ and R
+  // count as worked hours), so the engine evens out the same "Mesai" the grid shows.
+  const dayOwed = (day: CalendarDay): number => {
+    if (day.isWeekend) return 0;
+    const baseHours = day.isHalfDay ? 5 : QUICK_DAILY_HOURS;
+    if (day.isAdminLeave) return Math.max(0, baseHours - Math.max(0, day.adminLeaveHours ?? QUICK_DAILY_HOURS));
+    return day.isHoliday ? 0 : baseHours;
+  };
+  const engineDays: QuickDayInfo[] = calendarDays.map((day) => ({
+    dateStr: day.dateStr,
+    weekday: day.weekdayIndex,
+    weekendLike: day.isWeekend || day.isHoliday,
+    holidayName: day.holidayName,
+    requiredHours: dayOwed(day),
+  }));
+  const owedTotal = calendarDays.reduce((a, d) => a + dayOwed(d), 0);
+  const engineRequired = activeMembers.map((m) => {
+    let leave = 0;
+    for (const day of calendarDays) {
+      const c = cells[m.id][day.day];
+      if (c.locked && (c.code === 'Yİ' || c.code === 'R')) leave += rules.annualLeaveHoursPerDay;
+    }
+    return owedTotal - leave;
   });
 
   const specialDayIdx = new Set(
@@ -632,6 +645,7 @@ export function generateFairSchedule(
   };
   const hooks: QuickEngineHooks = {
     days: engineDays,
+    required: engineRequired,
     hours: Object.fromEntries(rules.shifts.map((sh) => [sh.id, sh.hours])),
     need: (d, id) => calendarDays[d].requiredCounts[id] ?? 0,
     allowed: (p, d, id) => {

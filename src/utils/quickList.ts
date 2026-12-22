@@ -119,6 +119,8 @@ export interface QuickBalance {
   alternateSpread: number;
   /** People with more free days in a row than the limit */
   offViolations: number;
+  /** Largest minus smallest overtime (worked − owed hours) */
+  overtimeSpread?: number;
 }
 
 export interface QuickListResult {
@@ -307,10 +309,33 @@ interface PersonMix {
   avail: number[];
   dutyTarget: number[];
   mesaiTarget: number[];
+  /** Hours worked and owed (only when the owed hours are known) */
+  worked?: number[];
+  required?: number[];
+  overtime?: number[];
+}
+
+/** Owed hours and shift hours, used to share work so that overtime comes out equal. */
+export interface HoursContext {
+  required: number[];
+  hours: Record<string, number>;
+}
+
+/**
+ * Each person's share of the work: owed hours (after izin / rapor) plus the same overtime
+ * for everyone. Someone with 10 days of leave owes 80 hours less and gets that much less
+ * work, so worked − owed ends up equal instead of piling on the others.
+ */
+export function hourShares(required: number[], totalWorked: number, active: number[]): number[] {
+  const sumReq = active.reduce((a, p) => a + required[p], 0);
+  const meanOt = active.length ? (totalWorked - sumReq) / active.length : 0;
+  const w = required.map((r, p) => (active.includes(p) ? Math.max(0, r + meanOt) : 0));
+  const sw = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => (sw > 0 ? x / sw : 0));
 }
 
 /** Nöbet / mesai / günaşırı counts per person and their fair share by available days. */
-export function personMix(settings: QuickSettings, cells: QuickCell[][]): PersonMix {
+export function personMix(settings: QuickSettings, cells: QuickCell[][], ctx?: HoursContext): PersonMix {
   const byId = new Map(settings.shifts.map((s) => [s.id, s]));
   const duty: number[] = [];
   const mesai: number[] = [];
@@ -337,6 +362,26 @@ export function personMix(settings: QuickSettings, cells: QuickCell[][]): Person
     alternate.push(al);
     avail.push(av);
   });
+  if (ctx) {
+    const worked = cells.map((row) => row.reduce((a, c) => a + (byId.has(c.code) ? ctx.hours[c.code] ?? 0 : 0), 0));
+    const active = avail.map((a, p) => (a > 0 ? p : -1)).filter((p) => p >= 0);
+    const shares = hourShares(ctx.required, worked.reduce((a, b) => a + b, 0), active);
+    const byShare = (arr: number[]) => {
+      const total = arr.reduce((a, b) => a + b, 0);
+      return shares.map((x) => total * x);
+    };
+    return {
+      duty,
+      mesai,
+      alternate,
+      avail,
+      dutyTarget: byShare(duty),
+      mesaiTarget: byShare(mesai),
+      worked,
+      required: ctx.required,
+      overtime: worked.map((w, p) => w - ctx.required[p]),
+    };
+  }
   const share = (arr: number[]) => {
     const total = arr.reduce((a, b) => a + b, 0);
     const sumAv = avail.reduce((a, b) => a + b, 0);
@@ -371,8 +416,8 @@ export function offRunWarnings(settings: QuickSettings, cells: QuickCell[][], da
 }
 
 /** Spreads plus warnings when nöbet, mesai or günaşırı counts differ by more than one. */
-export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dates: string[], searched = true) {
-  const mix = personMix(settings, cells);
+export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dates: string[], searched = true, ctx?: HoursContext) {
+  const mix = personMix(settings, cells, ctx);
   const idx = settings.names.map((_, p) => p).filter((p) => mix.avail[p] > 0);
   const dutyDev = idx.map((p) => mix.duty[p] - mix.dutyTarget[p]);
   const mesaiDev = idx.map((p) => mix.mesai[p] - mix.mesaiTarget[p]);
@@ -386,7 +431,7 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
   };
   const name = (p: number) => settings.names[p];
   if (idx.length > 1 && spreadOf(dutyDev) > 1.5) {
-    warnings.push(`Nöbet sayıları müsait günlere göre en fazla 1 farkla dağıtılamadı: ${extremes(dutyDev, (p) => `${name(p)} (${mix.duty[p]})`)}.`);
+    warnings.push(`Nöbet sayıları zorunlu saate göre en fazla 1 farkla dağıtılamadı: ${extremes(dutyDev, (p) => `${name(p)} (${mix.duty[p]})`)}.`);
   }
   if (idx.length > 1 && spreadOf(alt) > 1) {
     warnings.push(
@@ -394,7 +439,7 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
     );
   }
   if (idx.length > 1 && spreadOf(mesaiDev) > 1.5) {
-    warnings.push(`Mesai sayıları müsait günlere göre en fazla 1 farkla dağıtılamadı: ${extremes(mesaiDev, (p) => `${name(p)} (${mix.mesai[p]})`)}.`);
+    warnings.push(`Mesai sayıları zorunlu saate göre en fazla 1 farkla dağıtılamadı: ${extremes(mesaiDev, (p) => `${name(p)} (${mix.mesai[p]})`)}.`);
   }
   idx.forEach((p) => {
     const dd = mix.duty[p] - mix.dutyTarget[p];
@@ -404,6 +449,33 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
       warnings.push(`${name(p)}: ${notes[p]}; izin, rapor, kurallar ya da elle girilen hücreler nedeniyle dengelenemedi.`);
     }
   });
+  // Overtime (worked − owed): one line with the reason when the gap stays above one shift.
+  let overtimeSpread = 0;
+  if (ctx && mix.overtime && idx.length > 1) {
+    const ot = idx.map((p) => mix.overtime![p]);
+    overtimeSpread = Math.round(spreadOf(ot) * 10) / 10;
+    const byId = new Map(settings.shifts.map((x) => [x.id, x]));
+    const tol = Math.max(0, ...settings.shifts.map((x) => ctx.hours[x.id] ?? 0));
+    if (overtimeSpread > tol + 1e-9) {
+      const hi = idx[ot.indexOf(Math.max(...ot))];
+      const lo = idx[ot.indexOf(Math.min(...ot))];
+      const sign = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}`;
+      const free = cells[lo].filter((c) => c.code === '').length;
+      const leave = cells[lo].filter((c) => UNAVAILABLE.includes(c.code)).length;
+      const nobetRest = cells[lo].filter((c) => c.code === 'Nİ').length;
+      const hasWork = cells[lo].some((c) => byId.has(c.code));
+      const reason = !searched
+        ? 'elle yapılan değişikliklerden sonra; “Yeniden oluştur” takaslarla kapatmayı dener'
+        : free === 0
+        ? `${name(lo)} için boş gün kalmadı (${leave} gün izin/rapor/boş, ${nobetRest} gün nöbet çıkışı)`
+        : !hasWork
+        ? `${name(lo)} müsait günlerinde hiçbir vardiyaya yazılamıyor`
+        : `${name(lo)} kişisinin kalan ${free} boş günü, sonraki gün kuralları, günaşırı / boş gün sınırları, 2. gün nöbet yasağı ya da günlük kişi sayıları nedeniyle başka birinin vardiyasıyla takas edilemiyor`;
+      warnings.push(
+        `Fazla mesai farkı ${overtimeSpread} sa: en çok ${name(hi)} (${sign(mix.overtime[hi])} sa), en az ${name(lo)} (${sign(mix.overtime[lo])} sa). Neden: ${reason}.`
+      );
+    }
+  }
   const offWarn = offRunWarnings(settings, cells, dates);
   return {
     mix,
@@ -415,6 +487,7 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
       mesaiSpread: idx.length > 1 ? Math.round(spreadOf(mesaiDev)) : 0,
       alternateSpread: spreadOf(alt),
       offViolations: offWarn.length,
+      overtimeSpread,
     } as QuickBalance,
   };
 }
@@ -643,6 +716,8 @@ export interface QuickEngineHooks {
   allowed?: (p: number, d: number, shiftId: string) => boolean;
   /** Added to each person's weekend share (carried from earlier months) */
   weekendCarry?: number[];
+  /** Owed hours per person (replaces day hours minus izin / rapor days) */
+  required?: number[];
   /** Extra cost when choosing who takes a shift (lower = preferred) */
   extraScore?: (p: number, d: number, shiftId: string, codeAt: (p: number, d: number) => QuickCode) => number;
 }
@@ -732,9 +807,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   warnings.push(...conflicts.map((w) => w.replace(/^(.+?): (\d\d\.\d\d\.\d{4}) için/, (m, who, date) => (date === fmt(dates[0]) && prevByLower.has(lower(who)) ? `${who}: önceki dönemin son günü nedeniyle ${date} için` : m))));
 
   // Hours owed: weekday hours minus excused days (izin, rapor, not).
-  const required = names.map((_, p) =>
-    days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0)
-  );
+  const required =
+    hooks.required ?? names.map((_, p) => days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0));
 
   // Weekend balance target: share of weekend slots by available weekend days.
   const limitAlt = alternateLimit(settings.maxAlternate);
@@ -948,7 +1022,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   for (let p = 0; p < n; p++) personStats(p);
   const totalDuty = () => st.reduce((a, x) => a + x.duty, 0);
   const totalMesai = () => st.reduce((a, x) => a + x.mesai, 0);
-  const sumRequired = active.reduce((a, p) => a + required[p], 0);
+  // Work shares from owed hours (see hourShares); total hours stay fixed by the swaps.
+  const shares = hourShares(required, worked.reduce((a, b) => a + b, 0), active);
+  const otTol = Math.max(0, ...shifts.map((x) => hoursOf(x.id)));
   const objective = () => {
     if (active.length === 0) return 0;
     const tD = totalDuty();
@@ -958,8 +1034,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     let sqD = 0, sqM = 0;
     for (const p of active) {
       const x = st[p];
-      const dd = x.duty - (tD * availDays[p]) / sumAvailDays;
-      const md = x.mesai - (tM * availDays[p]) / sumAvailDays;
+      const dd = x.duty - tD * shares[p];
+      const md = x.mesai - tM * shares[p];
       sqD += dd * dd;
       sqM += md * md;
       dMin = Math.min(dMin, dd); dMax = Math.max(dMax, dd);
@@ -974,15 +1050,23 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     const altMean = sumAlt / active.length;
     let sqA = 0;
     for (const p of active) sqA += (st[p].alt - altMean) ** 2;
-    // Load per workable day: someone whose days fell by leave or rapor carries the same
-    // hours per day they can work (the same measure as the nöbet / mesai shares),
-    // not the same absolute hours.
+    // Overtime (worked − owed) is the goal: owed hours already drop with izin / rapor,
+    // so equal overtime means the person on leave is not left behind or overloaded.
+    const otMean = otSum / active.length;
     let otDev = 0;
-    const totalWorked = otSum + sumRequired;
-    for (const p of active) otDev += Math.abs(worked[p] - (totalWorked * availDays[p]) / sumAvailDays);
+    let otMin = Infinity;
+    let otMax = -Infinity;
+    for (const p of active) {
+      const o = worked[p] - required[p];
+      // within half a shift of the mean is already even: leave room for nöbet / mesai ±1
+      otDev += Math.max(0, Math.abs(o - otMean) - otTol / 2);
+      otMin = Math.min(otMin, o);
+      otMax = Math.max(otMax, o);
+    }
+    const otGap = Math.max(0, otMax - otMin - otTol);
     const ex = (v: number) => Math.max(0, v - 1 - 1e-9);
     return (
-      1000 * ex(wkDev) +
+      4000 * ex(wkDev) +
       900 * ex(dMax - dMin) + 300 * (dMax - dMin) +
       900 * ex(aMax - aMin) + 150 * (aMax - aMin) +
       900 * ex(mMax - mMin) + 100 * (mMax - mMin) +
@@ -990,7 +1074,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       200 * sqD + 120 * sqM + 120 * sqA +
       60 * sumAlt + 8 * sumClose +
       (Number.isFinite(limitOff) ? 1500 * sumOff : 0) +
-      12 * otDev
+      40 * otDev +
+      150 * otGap
     );
   };
 
@@ -1218,8 +1303,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     for (const p of active) {
       const x = st[p];
       aMin = Math.min(aMin, x.alt); aMax = Math.max(aMax, x.alt);
-      const dd = x.duty - (tD * availDays[p]) / sumAvailDays;
-      const md = x.mesai - (tM * availDays[p]) / sumAvailDays;
+      const dd = x.duty - tD * shares[p];
+      const md = x.mesai - tM * shares[p];
       dMin = Math.min(dMin, dd); dMax = Math.max(dMax, dd);
       mMin = Math.min(mMin, md); mMax = Math.max(mMax, md);
       off += x.off;
@@ -1360,7 +1445,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
 
   warnings.push(...boundaryWarnings(settings, cells, dates));
   warnings.push(...alternateWarnings(settings, cells, dates));
-  const report = balanceReport(settings, cells, dates);
+  const report = balanceReport(settings, cells, dates, true, { required, hours });
   warnings.push(...report.warnings);
 
   const result: QuickListResult = {
@@ -1379,9 +1464,14 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   return result;
 }
 
+/** Owed hours per person: the days' owed hours minus izin, rapor and not days. */
+function requiredOf(r: QuickListResult, cells: QuickCell[][]): number[] {
+  return cells.map((row) => r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) ? 0 : day.requiredHours), 0));
+}
+
 function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[], wkTarget?: number[]): QuickSummaryRow[] {
   const ids = r.settings.shifts.map((s) => s.id);
-  const report = balanceReport(r.settings, r.cells, r.dates);
+  const report = balanceReport(r.settings, r.cells, r.dates, true, { required: required ?? requiredOf(r, r.cells), hours: r.hours });
   return r.settings.names.map((name, p) => {
     const row = r.cells[p];
     const counts = Object.fromEntries(ids.map((id) => [id, row.filter((c) => c.code === id).length])) as Record<string, number>;
@@ -1434,7 +1524,7 @@ function ruleViolations(r: QuickListResult, cells: QuickCell[][]): string[] {
 
 const RULE_WARNING = /sonrası (boş gün|".+") (olmalı|gerekiyor)/;
 const ALT_WARNING = /(arka arkaya \d+ günaşırı nöbet var|günü nöbete yazılmamalı \(günaşırı\))/;
-const BALANCE_WARNING = /(en fazla 1 farkla dağıtılamadı|Günaşırı nöbet adedi farkı|nöbet \+ \d+ mesai|gün üst üste boş)/;
+const BALANCE_WARNING = /(en fazla 1 farkla dağıtılamadı|Fazla mesai farkı|Günaşırı nöbet adedi farkı|nöbet \+ \d+ mesai|gün üst üste boş)/;
 
 /**
  * Applies hand edits made after generation and recomputes the summary
@@ -1451,7 +1541,7 @@ export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): 
   );
   const next: QuickListResult = { ...r, cells };
   next.summary = buildSummary(next);
-  const report = balanceReport(r.settings, cells, r.dates, false);
+  const report = balanceReport(r.settings, cells, r.dates, false, { required: requiredOf(r, cells), hours: r.hours });
   next.balance = report.balance;
   const warnings = [
     ...ruleViolations(r, cells),
