@@ -269,7 +269,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
             </span>
           </div>
           <div className="mt-0.5 text-[11px] md:text-xs text-slate-500 tabular-nums">
-            {team.rules.shiftCount} vardiya · Maks. {team.rules.maxConsecutiveAlternateNights} günaşırı
+            {team.rules.shiftCount} vardiya · {team.rules.maxConsecutiveAlternateNights >= 1 ? `Maks. ${team.rules.maxConsecutiveAlternateNights} günaşırı` : 'Günaşırı sınırsız'}
           </div>
         </div>
 

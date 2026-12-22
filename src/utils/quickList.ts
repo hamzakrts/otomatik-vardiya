@@ -39,6 +39,8 @@ export interface QuickShift {
   end: string;
   /** People needed every day */
   count: number;
+  /** People needed on Saturdays, Sundays and holidays; empty = same as `count` */
+  weekendCount?: number | null;
   nextDay: QuickNextDay;
 }
 
@@ -64,6 +66,11 @@ export interface QuickSettings {
    * so that shift's next-day rule applies to day 1.
    */
   prevLast?: Record<string, string>;
+  /**
+   * "En fazla kaç gün arka arkaya günaşırı nöbet tutulacak?" — 0 or empty = no limit.
+   * A nöbet is a night shift or any shift followed by a free day.
+   */
+  maxAlternate?: number | null;
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -203,6 +210,43 @@ export function shiftTimeText(s: Pick<QuickShift, 'start' | 'end'>): string {
   return `${s.start}–${s.end}`;
 }
 
+/** Headcount of a shift on a given day (weekend count falls back to the weekday count). */
+export function shiftNeed(s: QuickShift, weekendLike: boolean): number {
+  return weekendLike && typeof s.weekendCount === 'number' && Number.isFinite(s.weekendCount) ? s.weekendCount : s.count;
+}
+
+/** Nöbet = night shift or a shift followed by a free day (counts towards the günaşırı limit). */
+export function isDutyShift(s: QuickShift | undefined): boolean {
+  return Boolean(s && (s.kind === 'night' || s.nextDay === 'off'));
+}
+
+/** Günaşırı limit, or Infinity when empty / 0 / invalid ("Sınırsız"). */
+export function alternateLimit(v: number | null | undefined): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : Infinity;
+}
+
+/** Warnings for people whose every-other-day nöbet run is longer than the limit. */
+export function alternateWarnings(settings: QuickSettings, cells: QuickCell[][], dates: string[]): string[] {
+  const limit = alternateLimit(settings.maxAlternate);
+  if (!Number.isFinite(limit)) return [];
+  const byId = new Map(settings.shifts.map((s) => [s.id, s]));
+  const out: string[] = [];
+  settings.names.forEach((name, p) => {
+    let run = 0;
+    let last = -10;
+    for (let d = 0; d < dates.length; d++) {
+      if (!isDutyShift(byId.get(cells[p]?.[d]?.code ?? ''))) continue;
+      run = d - last === 2 ? run + 1 : 1;
+      last = d;
+      if (run > limit) {
+        out.push(`${name}: ${fmt(dates[d])} itibarıyla arka arkaya ${run} günaşırı nöbet var (sınır ${limit}); elle girilen hücreler ya da sonraki gün kuralları nedeniyle tutturulamadı.`);
+        break;
+      }
+    }
+  });
+  return out;
+}
+
 export function nextDayText(shifts: QuickShift[], rule: QuickNextDay): string {
   if (rule === 'auto') return 'Yok / Otomatik';
   if (rule === 'off') return 'Boş Gün';
@@ -338,9 +382,12 @@ export function validateQuickSettings(s: QuickSettings): string | null {
     if (!Number.isInteger(sh.count) || sh.count < 0 || sh.count > QUICK_LIST_MAX_PEOPLE) {
       return `${sh.label} için kişi sayısı 0 ile ${QUICK_LIST_MAX_PEOPLE} arasında olmalı.`;
     }
+    if (sh.weekendCount != null && (!Number.isInteger(sh.weekendCount) || sh.weekendCount < 0 || sh.weekendCount > QUICK_LIST_MAX_PEOPLE)) {
+      return `${sh.label} için hafta sonu kişi sayısı 0 ile ${QUICK_LIST_MAX_PEOPLE} arasında olmalı (boş bırakılabilir).`;
+    }
     if (sh.nextDay !== 'auto' && sh.nextDay !== 'off' && !ids.has(sh.nextDay)) return `${sh.label} için sonraki gün kuralı geçersiz.`;
   }
-  if (s.shifts.every((x) => x.count === 0)) return 'En az bir vardiyada kişi sayısı 1 veya daha fazla olmalı.';
+  if (s.shifts.every((x) => x.count === 0 && !x.weekendCount)) return 'En az bir vardiyada kişi sayısı 1 veya daha fazla olmalı.';
   return null;
 }
 
@@ -463,18 +510,28 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   );
 
   // Weekend balance target: share of weekend slots by available weekend days.
-  const dailyTotal = shifts.reduce((a, s) => a + s.count, 0);
+  const limitAlt = alternateLimit(settings.maxAlternate);
   const wkAvail = names.map((_, p) =>
     days.reduce((acc, day, d) => acc + (day.weekendLike && !['Yİ', 'R', 'NOT', 'B'].includes(code(p, d)) ? 1 : 0), 0)
   );
-  const wkSlots = days.reduce((acc, day) => acc + (day.weekendLike ? dailyTotal : 0), 0);
+  const wkSlots = days.reduce((acc, day) => acc + (day.weekendLike ? shifts.reduce((a, s) => a + shiftNeed(s, true), 0) : 0), 0);
   const sumAvail = wkAvail.reduce((a, b) => a + b, 0);
   const wkTarget = wkAvail.map((a) => (sumAvail > 0 ? (wkSlots * a) / sumAvail : 0));
+
+  const isDutyAt = (p: number, d: number) => d >= 0 && d < D && isDutyShift(byId.get(cells[p][d].code));
+  /** Length of the every-other-day nöbet run if p took a nöbet on day d. */
+  const alternateRun = (p: number, d: number): number => {
+    let n = 1;
+    for (let k = d - 2; isDutyAt(p, k); k -= 2) n++;
+    for (let k = d + 2; isDutyAt(p, k); k += 2) n++;
+    return n;
+  };
 
   /** Can person p start shift c on day d, including what its next-day rule needs? */
   const canTake = (p: number, d: number, c: QuickCode, depth = 0): boolean => {
     const cur = cells[p][d];
     if (cur.code !== '' || cur.manual) return false;
+    if (Number.isFinite(limitAlt) && isDutyShift(byId.get(c)) && alternateRun(p, d) > limitAlt) return false;
     const rule = byId.get(c)?.nextDay ?? 'auto';
     const t = d + 1;
     if (rule === 'auto' || t >= D) return true;
@@ -528,7 +585,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   );
   for (let d = 0; d < D; d++) {
     for (const sh of fillOrder) {
-      const need = sh.count;
+      const need = shiftNeed(sh, days[d].weekendLike);
       let have = cells.reduce((acc, row) => acc + (row[d].code === sh.id ? 1 : 0), 0);
       while (have < need) {
         const pool = names.map((_, p) => p).filter((p) => canTake(p, d, sh.id));
@@ -627,6 +684,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     }
   });
 
+  warnings.push(...alternateWarnings(settings, cells, dates));
+
   const result: QuickListResult = {
     settings: { ...settings },
     dates,
@@ -690,6 +749,7 @@ function ruleViolations(r: QuickListResult, cells: QuickCell[][]): string[] {
 }
 
 const RULE_WARNING = /sonrası (boş gün|".+") (olmalı|gerekiyor)/;
+const ALT_WARNING = /arka arkaya \d+ günaşırı nöbet var/;
 
 /**
  * Applies hand edits made after generation and recomputes the summary
@@ -706,7 +766,11 @@ export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): 
   );
   const next: QuickListResult = { ...r, cells };
   next.summary = buildSummary(next);
-  const warnings = [...ruleViolations(r, cells), ...r.warnings.filter((w) => !RULE_WARNING.test(w))];
+  const warnings = [
+    ...ruleViolations(r, cells),
+    ...alternateWarnings(r.settings, cells, r.dates),
+    ...r.warnings.filter((w) => !RULE_WARNING.test(w) && !ALT_WARNING.test(w)),
+  ];
   return { ...next, warnings: Array.from(new Set(warnings)) };
 }
 
@@ -773,7 +837,8 @@ function esc(v: string): string {
 export function shiftLegendFor(shifts: QuickShift[]): string {
   const parts = shifts.map((s) => {
     const rule = s.nextDay === 'auto' ? '' : `, ertesi gün ${s.nextDay === 'off' ? 'boş' : byLabel(shifts, s.nextDay)}`;
-    return `${s.id} = ${s.label} ${shiftTimeText(s)} (${shiftHoursOf(s)} sa, ${s.count} kişi${rule})`;
+    const wk = typeof s.weekendCount === 'number' && s.weekendCount !== s.count ? `, hafta sonu ${s.weekendCount} kişi` : '';
+    return `${s.id} = ${s.label} ${shiftTimeText(s)} (${shiftHoursOf(s)} sa, ${s.count} kişi${wk}${rule})`;
   });
   parts.push('Nİ = Vardiya sonrası boş gün');
   return parts.join(' · ');

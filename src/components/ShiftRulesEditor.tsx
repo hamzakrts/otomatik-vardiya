@@ -218,7 +218,7 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
 
                 <div className="sm:col-span-2">
                   <span className="text-[11px] font-medium text-slate-500 block mb-1">
-                    Özel/Bayram
+                    H.Sonu/Bayram
                   </span>
                   <input
                     type="number"
@@ -260,21 +260,23 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
             <span className="text-xs font-medium text-slate-800 block mb-1">
               Arka arkaya en fazla kaç günaşırı nöbet tutulabilir?
             </span>
-            <select
-              value={rules.maxConsecutiveAlternateNights}
-              onChange={(e) =>
-                onChange({ ...rules, maxConsecutiveAlternateNights: Number(e.target.value) })
-              }
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-            >
-              <option value={1}>1 (Günaşırı yok — Nöbet → Boş → Boş)</option>
-              <option value={2}>2 (Nöbet → Boş → Nöbet → Boş)</option>
-              <option value={3}>3 (Nöbet → Boş → Nöbet → Boş → Nöbet → Boş)</option>
-              <option value={4}>4 (Üst üste 4 günaşırı nöbet)</option>
-              <option value={5}>5 (Üst üste 5 günaşırı nöbet)</option>
-            </select>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={31}
+              placeholder="Sınırsız"
+              aria-label="Arka arkaya en fazla günaşırı nöbet sayısı"
+              data-testid="max-alternate-input"
+              value={rules.maxConsecutiveAlternateNights >= 1 ? rules.maxConsecutiveAlternateNights : ''}
+              onChange={(e) => {
+                const v = Math.floor(Number(e.target.value));
+                onChange({ ...rules, maxConsecutiveAlternateNights: Number.isFinite(v) && v >= 1 ? Math.min(31, v) : 0 });
+              }}
+              className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+            />
             <span className="text-[11px] text-slate-500 mt-1 block">
-              Örn: 2 seçilirse 1 nöbet, 1 boş, 1 nöbet, 1 boş sonrası takip eden güne nöbet yazılmaz.
+              Boş bırakırsanız ya da 0 yazarsanız sınırsız sayılır. 1 = günaşırı yok (Nöbet → Boş → Boş); 2 = Nöbet → Boş → Nöbet → Boş sonrası takip eden güne nöbet yazılmaz.
             </span>
           </label>
         )}

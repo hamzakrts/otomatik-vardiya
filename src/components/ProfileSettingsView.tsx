@@ -216,7 +216,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100">
                   <dt className="text-slate-500">Arka arkaya günaşırı limiti</dt>
                   <dd className="font-medium text-slate-900 text-right">
-                    {team.rules.maxConsecutiveAlternateNights === 1
+                    {!(team.rules.maxConsecutiveAlternateNights >= 1)
+                      ? 'Sınırsız'
+                      : team.rules.maxConsecutiveAlternateNights === 1
                       ? '1 (Günaşırı yok)'
                       : `En fazla ${team.rules.maxConsecutiveAlternateNights} günaşırı`}
                   </dd>

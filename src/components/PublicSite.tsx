@@ -770,7 +770,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               <section className="space-y-3">
                 <h2 className="text-xl font-bold text-slate-900">2. Vardiyalar, kişi sayıları ve ara vardiya</h2>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Gündüz ve Gece vardiyaları için başlangıç ve bitiş saatini, ayrıca o vardiyada her gün kaç kişinin çalışacağını yazın. Ek bir vardiya gerekiyorsa “+ Ara Vardiya Ekle” düğmesine basın; eklenen her ara vardiya için saat aralığı ve kişi sayısı sorulur. Gerekmeyen ara vardiyayı çöp kutusu simgesiyle kaldırabilirsiniz.
+                  Gündüz ve Gece vardiyaları için başlangıç ve bitiş saatini, ayrıca o vardiyada her gün kaç kişinin çalışacağını yazın. Ek bir vardiya gerekiyorsa “+ Ara Vardiya Ekle” düğmesine basın; eklenen her ara vardiya için saat aralığı ve kişi sayısı sorulur. Gerekmeyen ara vardiyayı çöp kutusu simgesiyle kaldırabilirsiniz. Cumartesi, Pazar ve resmî tatillerde farklı sayıda kişi çalışacaksa “Hafta sonu kişi” alanını doldurun; boş bırakırsanız hafta içi sayısı kullanılır.
                 </p>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
                   Formun üstünde toplam günlük ihtiyaç görünür. Bu sayı kişi sayısından fazlaysa uyarı verilir; günlük ihtiyaç karşılanamayan günler liste oluşturulduktan sonra ayrıca belirtilir.
@@ -786,7 +786,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   Listede tanımlı başka bir vardiyayı da seçebilirsiniz. Örneğin 16:00–00:00 (16-24) ara vardiyasından sonra ertesi gün 00:00–08:00 (24-08) vardiyası gelsin istiyorsanız ilk vardiyanın kuralına ikinci vardiyayı seçin; ikinci vardiyanın kuralını da “Boş Gün” yaparak zinciri tamamlayın. Kuralla yazılan hücreler çizelgede eğik yazıyla gösterilir.
                 </p>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Elle girdiğiniz izin ve rapor günleri her zaman korunur. Kural, elle girilmiş bir hücreyle çakışırsa liste yine oluşturulur ve çakışma uyarı olarak gösterilir.
+                  “En fazla kaç gün arka arkaya günaşırı nöbet tutulacak?” kutusuna bir sayı yazarsanız bir kişiye bu sayıdan uzun nöbet, boş, nöbet zinciri yazılmaz; boş bırakmak ya da 0 yazmak sınırsız demektir. Elle girdiğiniz izin ve rapor günleri her zaman korunur. Kural, elle girilmiş bir hücreyle çakışırsa liste yine oluşturulur ve çakışma uyarı olarak gösterilir.
                 </p>
               </section>
 
@@ -797,6 +797,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 </p>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
                   İzin, rapor ve not günleri kişinin zorunlu saatinden düşülür. Hafta sonu nöbetleri müsait günlere göre en fazla bir gün farkla dağıtılır; fazla çalışma sütunu her kişinin çalıştığı saatle zorunlu saati arasındaki farkı gösterir.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Çizelgenin üstündeki damga çubuğundan İzin, Rapor, Boş ya da bir vardiya seçtiğinizde hücrelere tek dokunuşla uygulanır. Bilgisayarda fareyle sürükleyerek ya da Shift+Tık ile bir aralık seçip damgaya basabilirsiniz; telefonda “Çoklu Seç” düğmesini açıp hücrelere dokunarak seçim yapın. “Satırı Kopyala” ve “Satıra Yapıştır” bir kişinin satırını diğerine aktarır, “Geri Al” (Ctrl+Z) son işlemi geri döndürür.
                 </p>
               </section>
 

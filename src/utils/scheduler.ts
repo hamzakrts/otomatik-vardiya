@@ -674,7 +674,11 @@ export function generateFairSchedule(
     return { nights, wkNights, friNights, nonNights };
   };
 
-  const maxAlternateChain = Math.max(1, rules.maxConsecutiveAlternateNights || 1);
+  // 0, blank or invalid = no limit ("Sınırsız")
+  const maxAlternateChain =
+    Number.isFinite(rules.maxConsecutiveAlternateNights) && rules.maxConsecutiveAlternateNights >= 1
+      ? Math.floor(rules.maxConsecutiveAlternateNights)
+      : Infinity;
 
   /** Counts length of every-other-day (distance 2) night shift chain if a night shift is placed on day d */
   const getAlternateNightChainLength = (mid: string, d: number): number => {
@@ -1310,6 +1314,26 @@ export function generateFairSchedule(
     }
   }
   warnings.push(...assignmentNotes);
+
+  // Locked cells and approved requests may still exceed the günaşırı limit: report, don't block.
+  if (Number.isFinite(maxAlternateChain)) {
+    for (const m of activeMembers) {
+      let run = 0;
+      let lastNight = -10;
+      let reported = false;
+      for (let d = 1; d <= totalDays && !reported; d++) {
+        if (!isShiftNight(getCode(m.id, d), rules.shifts)) continue;
+        run = d - lastNight === 2 ? run + 1 : 1;
+        lastNight = d;
+        if (run > maxAlternateChain) {
+          warnings.push(
+            `${m.name}: ${dayOfMonth(calendarDays[d - 1])} ${calendarDays[d - 1].weekdayShort} itibarıyla arka arkaya ${run} günaşırı nöbet var (sınır ${maxAlternateChain}); onaylı talep ya da kilitli hücre nedeniyle tutturulamadı.`
+          );
+          reported = true;
+        }
+      }
+    }
+  }
 
   return {
     cells,
