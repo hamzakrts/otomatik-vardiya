@@ -1403,6 +1403,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                     </div>
                     <div className="font-mono tabular-nums text-slate-500">
                       {s.duty ?? 0} nöbet · {s.mesai ?? 0} mesai · {s.alternate ?? 0} günaşırı
+                      {s.workableDays ? ` · ${(s.workedHours / s.workableDays).toFixed(1).replace('.', ',')} sa/çalışılabilir gün` : ''}
                     </div>
                     {s.balanceNote && (
                       <div className="text-amber-800 flex items-start gap-1">
