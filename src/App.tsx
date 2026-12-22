@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronLeft,
@@ -11,6 +11,7 @@ import {
   Inbox,
   LogOut,
   Menu,
+  MessageSquare,
   Pencil,
   Plus,
   Printer,
@@ -49,8 +50,26 @@ import {
   generateFairSchedule,
 } from './utils/scheduler';
 import { downloadPrintableScheduleHtml, downloadTeamScheduleCsv } from './utils/export';
-import { createDefaultRules, generateTeamCode } from './utils/shifts';
-import { buildInitialDatabase } from './data/seed';
+import { createDefaultRules, generateTeamCode, normalizeTeamCode } from './utils/shifts';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  countMembers,
+  DEMO_USER_IDS,
+  ensureDemoSeed,
+  fetchTeams,
+  fetchUserById,
+  fetchWorkspaceTeams,
+  findTeamByCode,
+  insertMember,
+  insertTeam,
+  insertUser,
+  isDemoUsername,
+  isUsernameTaken,
+  loginUser,
+  pushTeamDiff,
+  updateUserTeam,
+} from './lib/remoteDb';
+import { TeamChat } from './components/TeamChat';
 import { AuthScreen } from './components/AuthScreen';
 import { EmployeePortal } from './components/EmployeePortal';
 import { ScheduleGrid } from './components/ScheduleGrid';
@@ -105,51 +124,33 @@ function readPublicRouteFromHash(): PublicRoute {
   return HASH_TO_ROUTE[raw] ?? 'home';
 }
 
-const STORAGE_KEY = 'otomatik_vardiya_db_v2';
+/** Only the logged-in user's id is kept locally; all team data lives in Supabase. */
+const SESSION_KEY = 'otomatik_vardiya_session_v1';
 const YEAR_OPTIONS = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
+const EMPTY_DB: AppDatabase = { users: [], teams: [], currentUserId: null };
 
-function loadDatabase(): AppDatabase {
+function readSessionUserId(): string | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppDatabase;
-      if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.teams)) {
-        return {
-          ...parsed,
-          teams: parsed.teams.map((t) => ({
-            ...t,
-            rules: {
-              ...t.rules,
-              maxConsecutiveAlternateNights:
-                typeof t.rules.maxConsecutiveAlternateNights === 'number'
-                  ? t.rules.maxConsecutiveAlternateNights
-                  : 2,
-              maxConsecutiveDaysOff:
-                typeof t.rules.maxConsecutiveDaysOff === 'number'
-                  ? t.rules.maxConsecutiveDaysOff
-                  : 3,
-              annualLeaveBufferBefore: 0,
-              annualLeaveBufferAfter: 0,
-              shareRequestsWithTeam:
-                typeof t.rules.shareRequestsWithTeam === 'boolean'
-                  ? t.rules.shareRequestsWithTeam
-                  : true,
-              workAreaCount:
-                typeof t.rules.workAreaCount === 'number' ? t.rules.workAreaCount : 1,
-              workAreas: Array.isArray(t.rules.workAreas) ? t.rules.workAreas : [],
-            },
-          })),
-        };
-      }
-    }
+    return window.localStorage.getItem(SESSION_KEY);
   } catch {
-    // ignore corrupt storage
+    return null;
   }
-  return buildInitialDatabase();
+}
+
+function writeSessionUserId(userId: string | null) {
+  try {
+    if (userId) window.localStorage.setItem(SESSION_KEY, userId);
+    else window.localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore storage issues
+  }
 }
 
 export default function App() {
-  const [db, setDb] = useState<AppDatabase>(() => loadDatabase());
+  const [db, setDb] = useState<AppDatabase>(EMPTY_DB);
+  const [booting, setBooting] = useState<boolean>(() => isSupabaseConfigured && Boolean(readSessionUserId()));
+  /** Last team state known to match Supabase; local edits are diffed against it. */
+  const syncedTeamsRef = useRef<Map<string, Team>>(new Map());
   const [managerView, setManagerView] = useState<ManagerView>('schedule');
   const [monthKey, setMonthKey] = useState<string>(() => {
     const now = new Date();
@@ -187,7 +188,7 @@ export default function App() {
         title: string;
         description: string;
         confirmLabel: string;
-        onConfirm: () => void;
+        onConfirm: () => void | Promise<void>;
       }
   >(null);
 
@@ -204,13 +205,94 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const markSynced = useCallback((teams: Team[]) => {
+    syncedTeamsRef.current = new Map(teams.map((t) => [t.id, t]));
+  }, []);
+
+  /** Replaces the in-memory workspace with data just read from Supabase. */
+  const applyWorkspace = useCallback(
+    (user: UserAccount, teams: Team[]) => {
+      markSynced(teams);
+      setDb({ users: [user], teams, currentUserId: user.id });
+      writeSessionUserId(user.id);
+    },
+    [markSynced]
+  );
+
+  // Push local team edits to Supabase (only rows that changed).
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-    } catch {
-      // ignore quota issues
+    if (!db.currentUserId) return;
+    const synced = syncedTeamsRef.current;
+    const changed = db.teams.filter((t) => synced.get(t.id) !== t);
+    if (changed.length === 0) return;
+    for (const team of changed) {
+      const prev = synced.get(team.id);
+      synced.set(team.id, team);
+      pushTeamDiff(prev, team).catch((err: Error) => {
+        showToast(`Kaydedilemedi: ${err.message}`, 'warn');
+      });
     }
-  }, [db]);
+  }, [db.teams, db.currentUserId, showToast]);
+
+  // Restore session on load.
+  useEffect(() => {
+    const userId = readSessionUserId();
+    if (!isSupabaseConfigured || !userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const user = await fetchUserById(userId);
+        if (!user) {
+          writeSessionUserId(null);
+          return;
+        }
+        const teams = await fetchWorkspaceTeams(user);
+        if (!cancelled) applyWorkspace(user, teams);
+      } catch (err) {
+        if (!cancelled) showToast((err as Error).message, 'warn');
+      } finally {
+        if (!cancelled) setBooting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyWorkspace, showToast]);
+
+  // Live updates: refetch the visible teams when anyone changes them.
+  const teamIdsKey = db.teams.map((t) => t.id).sort().join(',');
+  useEffect(() => {
+    if (!teamIdsKey) return;
+    const ids = teamIdsKey.split(',');
+    let timer: number | undefined;
+    let cancelled = false;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        try {
+          const fresh = await fetchTeams(ids);
+          if (cancelled) return;
+          const byId = new Map(fresh.map((t) => [t.id, t]));
+          for (const t of fresh) syncedTeamsRef.current.set(t.id, t);
+          setDb((prev) => ({ ...prev, teams: prev.teams.map((t) => byId.get(t.id) ?? t) }));
+        } catch {
+          // transient network issue; the next event will retry
+        }
+      }, 400);
+    };
+    const filter = `team_id=in.(${ids.join(',')})`;
+    const channel = supabase
+      .channel(`workspace-${teamIdsKey}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ov_teams', filter: `id=in.(${ids.join(',')})` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ov_members', filter }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ov_requests', filter }, refresh)
+      .subscribe();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [teamIdsKey]);
 
   const currentUser = useMemo(
     () => db.users.find((u) => u.id === db.currentUserId) ?? null,
@@ -325,20 +407,47 @@ export default function App() {
   }, [currentTeam, isSchedulePublished, calendarDays, employeeSchedule]);
 
   // Auth handlers
-  const handleLogin = (userId: string) => {
-    setDb((prev) => ({ ...prev, currentUserId: userId }));
+  const finishLogin = async (user: UserAccount) => {
+    const teams = await fetchWorkspaceTeams(user);
+    applyWorkspace(user, teams);
     setManagerView('schedule');
-    const user = db.users.find((u) => u.id === userId);
-    if (user) showToast(`Hoş geldiniz, ${user.name}.`, 'info');
+    showToast(`Hoş geldiniz, ${user.name}.`, 'info');
+  };
+
+  /** Returns an error message, or null on success. */
+  const handleLoginAttempt = async (username: string, password: string): Promise<string | null> => {
+    try {
+      if (isDemoUsername(username)) await ensureDemoSeed();
+      const user = await loginUser(username, password);
+      if (!user) return 'Kullanıcı adı veya şifre hatalı.';
+      await finishLogin(user);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  const handleDemoLogin = async (kind: 'manager' | 'employee'): Promise<string | null> => {
+    try {
+      await ensureDemoSeed();
+      const user = await fetchUserById(DEMO_USER_IDS[kind]);
+      if (!user) return 'Örnek hesap bulunamadı.';
+      await finishLogin(user);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
   };
 
   const handleLogout = () => {
-    setDb((prev) => ({ ...prev, currentUserId: null }));
+    writeSessionUserId(null);
+    markSynced([]);
+    setDb(EMPTY_DB);
     setMobileMenuOpen(false);
     navigatePublic('home');
   };
 
-  const handleRegisterManager = (payload: {
+  const handleRegisterManager = async (payload: {
     name: string;
     username: string;
     password: string;
@@ -346,7 +455,7 @@ export default function App() {
     teamCode: string;
     profession: string;
     rules: TeamRules;
-  }) => {
+  }): Promise<string | null> => {
     const teamId = `team-${Date.now()}`;
     const userId = `usr-${Date.now()}`;
 
@@ -354,15 +463,15 @@ export default function App() {
       id: userId,
       name: payload.name,
       username: payload.username,
-      password: payload.password,
+      password: '',
       role: 'manager',
       teamId,
     };
 
-    const newTeam: Team = {
+    const draftTeam: Team = {
       id: teamId,
       name: payload.teamName,
-      code: payload.teamCode,
+      code: normalizeTeamCode(payload.teamCode),
       profession: payload.profession,
       managerId: userId,
       rules: payload.rules,
@@ -372,60 +481,62 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
 
-    setDb((prev) => ({
-      users: [...prev.users, newUser],
-      teams: [...prev.teams, newTeam],
-      currentUserId: userId,
-    }));
-    setManagerView('staff');
-    showToast(`Ekibiniz kuruldu. Oturum kodunuz: ${payload.teamCode}`, 'success');
+    try {
+      await insertUser(newUser, payload.password);
+      const savedTeam = await insertTeam(draftTeam);
+      applyWorkspace(newUser, [savedTeam]);
+      setManagerView('staff');
+      showToast(`Ekibiniz kuruldu. Oturum kodunuz: ${savedTeam.code}`, 'success');
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
   };
 
-  const handleRegisterEmployee = (payload: {
+  const handleRegisterEmployee = async (payload: {
     name: string;
     username: string;
     password: string;
     teamCode: string;
-  }) => {
-    const targetTeam = db.teams.find(
-      (t) => t.code.toUpperCase() === payload.teamCode.toUpperCase()
-    );
-    if (!targetTeam) return;
+  }): Promise<string | null> => {
+    try {
+      const targetTeam = await findTeamByCode(payload.teamCode);
+      if (!targetTeam) return 'Girilen oturum kodu ile eşleşen bir ekip bulunamadı.';
 
-    const userId = `usr-${Date.now()}`;
-    const memberId = `mb-${Date.now()}`;
+      const userId = `usr-${Date.now()}`;
+      const memberId = `mb-${Date.now()}`;
 
-    const newUser: UserAccount = {
-      id: userId,
-      name: payload.name,
-      username: payload.username,
-      password: payload.password,
-      role: 'employee',
-      teamId: targetTeam.id,
-      memberId,
-    };
+      const newUser: UserAccount = {
+        id: userId,
+        name: payload.name,
+        username: payload.username,
+        password: '',
+        role: 'employee',
+        teamId: targetTeam.id,
+        memberId,
+      };
 
-    const newMember: TeamMember = {
-      id: memberId,
-      name: payload.name,
-      active: false,
-      exemptFromNight: false,
-      linkedUserId: userId,
-      joinedViaCode: true,
-      approvalStatus: 'pending',
-    };
+      const newMember: TeamMember = {
+        id: memberId,
+        name: payload.name,
+        active: false,
+        exemptFromNight: false,
+        linkedUserId: userId,
+        joinedViaCode: true,
+        approvalStatus: 'pending',
+      };
 
-    setDb((prev) => ({
-      users: [...prev.users, newUser],
-      teams: prev.teams.map((t) =>
-        t.id === targetTeam.id ? { ...t, members: [...t.members, newMember] } : t
-      ),
-      currentUserId: userId,
-    }));
-    showToast(
-      `Başvurunuz ${targetTeam.name} yöneticisine iletildi. Onaylandığında ekibe dahil olacaksınız.`,
-      'info'
-    );
+      await insertUser(newUser, payload.password);
+      await insertMember(targetTeam.id, newMember, await countMembers(targetTeam.id));
+      await finishLogin(newUser);
+      showToast(
+        `Başvurunuz ${targetTeam.name} yöneticisine iletildi. Onaylandığında ekibe dahil olacaksınız.`,
+        'info'
+      );
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
   };
 
   // Multi-team manager handlers
@@ -438,11 +549,12 @@ export default function App() {
       ),
     }));
     setMobileMenuOpen(false);
+    updateUserTeam(currentUser.id, teamId).catch((err: Error) => showToast(err.message, 'warn'));
     const target = db.teams.find((t) => t.id === teamId);
     if (target) showToast(`${target.name} ekibine geçildi.`, 'info');
   };
 
-  const handleCreateNewTeam = (e: React.FormEvent) => {
+  const handleCreateNewTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser || currentUser.role !== 'manager') return;
     const trimmed = newTeamName.trim();
@@ -453,7 +565,7 @@ export default function App() {
       ? JSON.parse(JSON.stringify(currentTeam.rules)) as TeamRules
       : createDefaultRules(2);
 
-    const newTeam: Team = {
+    const draftTeam: Team = {
       id: newTeamId,
       name: trimmed,
       code: newCode,
@@ -466,6 +578,15 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
 
+    let newTeam: Team;
+    try {
+      newTeam = await insertTeam(draftTeam);
+      await updateUserTeam(currentUser.id, newTeamId);
+    } catch (err) {
+      showToast((err as Error).message, 'warn');
+      return;
+    }
+    syncedTeamsRef.current.set(newTeam.id, newTeam);
     setDb((prev) => ({
       ...prev,
       teams: [...prev.teams, newTeam],
@@ -477,7 +598,7 @@ export default function App() {
     setNewTeamModalOpen(false);
     setManagerView('staff');
     setMobileMenuOpen(false);
-    showToast(`${trimmed} ekibi kuruldu · Oturum kodu: ${newCode}`, 'success');
+    showToast(`${trimmed} ekibi kuruldu · Oturum kodu: ${newTeam.code}`, 'success');
   };
 
   const handleOpenRenameTeam = () => {
@@ -818,14 +939,20 @@ export default function App() {
     setConfirmModal({
       title: 'Örnek verileri geri yükle',
       description:
-        'Tüm yerel hesaplar, ekipler ve çizelgeler silinip başlangıç Acil Servis örnek verisi yüklenecek.',
+        'Örnek Acil Servis ekibi (kod OTV482) Supabase üzerinde baştan kurulacak; bu ekibin çizelge, talep ve mesajları silinir. Diğer ekipler etkilenmez.',
       confirmLabel: 'Sıfırla',
-      onConfirm: () => {
-        window.localStorage.removeItem(STORAGE_KEY);
-        const fresh = buildInitialDatabase();
-        setDb(fresh);
+      onConfirm: async () => {
         setConfirmModal(null);
-        showToast('Örnek veriler yüklendi.', 'success');
+        try {
+          await ensureDemoSeed(true);
+          if (currentUser) {
+            const user = (await fetchUserById(currentUser.id)) ?? currentUser;
+            applyWorkspace(user, await fetchWorkspaceTeams(user));
+          }
+          showToast('Örnek veriler yüklendi.', 'success');
+        } catch (err) {
+          showToast((err as Error).message, 'warn');
+        }
       },
     });
   };
@@ -838,6 +965,28 @@ export default function App() {
     showToast(`Oturum kodu kopyalandı: ${currentTeam.code}`, 'info');
   };
 
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FA] p-6">
+        <div className="max-w-md bg-white border border-rose-200 rounded-2xl p-6 text-sm text-slate-700 space-y-2">
+          <h1 className="text-base font-semibold text-rose-800">Supabase ayarı eksik</h1>
+          <p>
+            <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> tanımlı değil. Proje klasöründeki{' '}
+            <code className="font-mono">.env.local</code> dosyasına anon anahtarını ekleyip uygulamayı yeniden başlatın.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (booting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FA] text-sm text-slate-500">
+        Çalışma alanınız yükleniyor…
+      </div>
+    );
+  }
+
   // If no active account session, show PublicSite or AuthScreen
   if (!currentUser || !currentTeam) {
     if (publicRoute === 'login' || publicRoute === 'register') {
@@ -845,11 +994,10 @@ export default function App() {
         <>
           <AuthScreen
             key={publicRoute}
-            teams={db.teams}
-            users={db.users}
             initialMode={publicRoute}
             onBackToHome={() => navigatePublic('home')}
-            onLogin={handleLogin}
+            onLogin={handleLoginAttempt}
+            onDemoLogin={handleDemoLogin}
             onRegisterManager={handleRegisterManager}
             onRegisterEmployee={handleRegisterEmployee}
           />
@@ -1046,6 +1194,9 @@ export default function App() {
             onSubmitRequest={handleAddRequest}
             onDeleteRequest={handleDeleteRequest}
           />
+          <div className="mt-6">
+            <TeamChat team={currentTeam} user={currentUser} />
+          </div>
         </main>
 
         {toast && (
@@ -1088,6 +1239,7 @@ export default function App() {
               ).length
             ),
     },
+    { id: 'messages', label: 'Ekip Mesajları', icon: MessageSquare },
     { id: 'settings', label: 'Profil ve Ayarlar', icon: SlidersHorizontal },
   ];
 
@@ -1476,6 +1628,10 @@ export default function App() {
               onDeleteMember={handleDeleteMember}
               onDeleteMembersBulk={handleDeleteMembersBulk}
             />
+          )}
+
+          {managerView === 'messages' && (
+            <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" />
           )}
 
           {managerView === 'settings' && (

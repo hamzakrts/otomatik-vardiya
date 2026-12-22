@@ -246,9 +246,14 @@ export function createDefaultRules(shiftCount = 2): TeamRules {
 }
 
 /** Generates a unique human-friendly 6-character team join code */
+/** Canonical form of a team join code: surrounding spaces removed, upper case. */
+export function normalizeTeamCode(code: string): string {
+  return (code ?? '').trim().toUpperCase();
+}
+
 export function generateTeamCode(existingTeams: Team[]): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const taken = new Set(existingTeams.map((t) => t.code.toUpperCase()));
+  const taken = new Set(existingTeams.map((t) => normalizeTeamCode(t.code)));
   for (let attempt = 0; attempt < 50; attempt++) {
     let code = '';
     for (let i = 0; i < 6; i++) {

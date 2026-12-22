@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,18 +10,21 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { Team, TeamRules, UserAccount, UserRole } from '../types';
-import { createDefaultRules, generateTeamCode, PROFESSION_OPTIONS } from '../utils/shifts';
+import { TeamRules, UserRole } from '../types';
+import { createDefaultRules, generateTeamCode, normalizeTeamCode, PROFESSION_OPTIONS } from '../utils/shifts';
+import { findTeamByCode, isUsernameTaken } from '../lib/remoteDb';
 import { HERO_IMAGE } from '../data/publicContent';
 import { ShiftRulesEditor } from './ShiftRulesEditor';
 import { PWAInstallButton } from './PWAInstallButton';
 
+/** Async handlers resolve to an error message, or null on success. */
+type AsyncResult = Promise<string | null>;
+
 interface AuthScreenProps {
-  teams: Team[];
-  users: UserAccount[];
   initialMode?: 'login' | 'register';
   onBackToHome?: () => void;
-  onLogin: (userId: string) => void;
+  onLogin: (username: string, password: string) => AsyncResult;
+  onDemoLogin: (kind: 'manager' | 'employee') => AsyncResult;
   onRegisterManager: (payload: {
     name: string;
     username: string;
@@ -30,21 +33,20 @@ interface AuthScreenProps {
     teamCode: string;
     profession: string;
     rules: TeamRules;
-  }) => void;
+  }) => AsyncResult;
   onRegisterEmployee: (payload: {
     name: string;
     username: string;
     password: string;
     teamCode: string;
-  }) => void;
+  }) => AsyncResult;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
-  teams,
-  users,
   initialMode = 'login',
   onBackToHome,
   onLogin,
+  onDemoLogin,
   onRegisterManager,
   onRegisterEmployee,
 }) => {
@@ -70,21 +72,52 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [teamName, setTeamName] = useState('');
   const [profession, setProfession] = useState(PROFESSION_OPTIONS[0]);
   const [customProfession, setCustomProfession] = useState('');
-  const [generatedCode] = useState(() => generateTeamCode(teams));
+  const [generatedCode] = useState(() => generateTeamCode([]));
+  const [busy, setBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [rules, setRules] = useState<TeamRules>(() => createDefaultRules(2));
 
   // Employee-specific register fields
   const [joinCode, setJoinCode] = useState('');
 
-  const matchedTeam = useMemo(() => {
-    const clean = joinCode.trim().toUpperCase();
-    if (!clean) return null;
-    return teams.find((t) => t.code.toUpperCase() === clean) ?? null;
-  }, [joinCode, teams]);
+  // Live lookup of the join code in Supabase (debounced)
+  const [matchedTeam, setMatchedTeam] = useState<{ id: string; name: string; code: string } | null>(null);
+  const [codeLookupDone, setCodeLookupDone] = useState(false);
+  useEffect(() => {
+    const clean = normalizeTeamCode(joinCode);
+    setMatchedTeam(null);
+    setCodeLookupDone(false);
+    if (!clean) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      findTeamByCode(clean)
+        .then((team) => {
+          if (!cancelled) setMatchedTeam(team);
+        })
+        .catch(() => {
+          if (!cancelled) setMatchedTeam(null);
+        })
+        .finally(() => {
+          if (!cancelled) setCodeLookupDone(true);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [joinCode]);
 
-  const demoManager = users.find((u) => u.id === 'usr-mgr-1');
-  const demoEmployee = users.find((u) => u.id === 'usr-emp-1');
+  const demoManager = { name: 'Elif Kaya' };
+  const demoEmployee = { name: 'Ayşe Yılmaz' };
+
+  const runDemoLogin = async (kind: 'manager' | 'employee') => {
+    if (busy) return;
+    setBusy(true);
+    setLoginError('');
+    const err = await onDemoLogin(kind);
+    setBusy(false);
+    if (err) setLoginError(err);
+  };
 
   const handleCopyCode = () => {
     navigator.clipboard?.writeText(generatedCode).catch(() => {});
@@ -100,76 +133,92 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setShowPassword(false);
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setLoginError('');
-    const uname = loginUsername.trim().toLocaleLowerCase('tr');
-    const found = users.find(
-      (u) => u.username.toLocaleLowerCase('tr') === uname && u.password === loginPassword
-    );
-    if (!found) {
+    if (!loginUsername.trim() || !loginPassword) {
       setLoginError('Kullanıcı adı veya şifre hatalı.');
       return;
     }
-    onLogin(found.id);
+    setBusy(true);
+    const err = await onLogin(loginUsername.trim(), loginPassword);
+    setBusy(false);
+    if (err) setLoginError(err);
   };
 
-  const handleManagerNext = (e: React.FormEvent) => {
+  const checkUsernameFree = async (): Promise<boolean> => {
+    try {
+      if (await isUsernameTaken(username)) {
+        setRegisterError('Bu kullanıcı adı zaten kayıtlı.');
+        return false;
+      }
+      return true;
+    } catch (err) {
+      setRegisterError((err as Error).message);
+      return false;
+    }
+  };
+
+  const handleManagerNext = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setRegisterError('');
     if (!name.trim()) return setRegisterError('Lütfen ad soyad girin.');
     if (!username.trim()) return setRegisterError('Lütfen kullanıcı adı girin.');
-    if (
-      users.some(
-        (u) => u.username.toLocaleLowerCase('tr') === username.trim().toLocaleLowerCase('tr')
-      )
-    ) {
-      return setRegisterError('Bu kullanıcı adı zaten kayıtlı.');
-    }
     if (password.length < 8) return setRegisterError('Şifre en az 8 karakter olmalıdır.');
     if (!teamName.trim()) return setRegisterError('Lütfen birim veya ekip adı girin.');
     if (profession === 'Diğer' && !customProfession.trim()) {
       return setRegisterError('Lütfen meslek adını yazın.');
     }
-    setManagerStep(2);
+    setBusy(true);
+    const free = await checkUsernameFree();
+    setBusy(false);
+    if (free) setManagerStep(2);
   };
 
-  const handleManagerFinish = () => {
+  const handleManagerFinish = async () => {
+    if (busy) return;
     setRegisterError('');
     const finalProfession = profession === 'Diğer' ? customProfession.trim() : profession;
-    onRegisterManager({
+    setBusy(true);
+    const err = await onRegisterManager({
       name: name.trim(),
       username: username.trim(),
       password,
       teamName: teamName.trim(),
-      teamCode: generatedCode,
+      teamCode: normalizeTeamCode(generatedCode),
       profession: finalProfession,
       rules,
     });
+    setBusy(false);
+    if (err) setRegisterError(err);
   };
 
-  const handleEmployeeSubmit = (e: React.FormEvent) => {
+  const handleEmployeeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setRegisterError('');
     if (!name.trim()) return setRegisterError('Lütfen ad soyad girin.');
     if (!username.trim()) return setRegisterError('Lütfen kullanıcı adı girin.');
-    if (
-      users.some(
-        (u) => u.username.toLocaleLowerCase('tr') === username.trim().toLocaleLowerCase('tr')
-      )
-    ) {
-      return setRegisterError('Bu kullanıcı adı zaten kayıtlı.');
-    }
     if (password.length < 8) return setRegisterError('Şifre en az 8 karakter olmalıdır.');
-    if (!matchedTeam) {
+    if (!normalizeTeamCode(joinCode)) {
       return setRegisterError('Girilen oturum kodu ile eşleşen bir ekip bulunamadı.');
     }
-    onRegisterEmployee({
+    setBusy(true);
+    const free = await checkUsernameFree();
+    if (!free) {
+      setBusy(false);
+      return;
+    }
+    const err = await onRegisterEmployee({
       name: name.trim(),
       username: username.trim(),
       password,
-      teamCode: matchedTeam.code,
+      teamCode: normalizeTeamCode(joinCode),
     });
+    setBusy(false);
+    if (err) setRegisterError(err);
   };
 
   const isWideStep = mode === 'register' && role === 'manager' && managerStep === 2;
@@ -454,7 +503,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                               {demoManager && (
                                 <button
                                   type="button"
-                                  onClick={() => onLogin(demoManager.id)}
+                                  onClick={() => void runDemoLogin('manager')}
                                   className="text-left px-3 py-2.5 rounded-xl border border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 transition-colors"
                                 >
                                   <div className="text-xs font-semibold text-slate-900">
@@ -468,7 +517,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                               {demoEmployee && (
                                 <button
                                   type="button"
-                                  onClick={() => onLogin(demoEmployee.id)}
+                                  onClick={() => void runDemoLogin('employee')}
                                   className="text-left px-3 py-2.5 rounded-xl border border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 transition-colors"
                                 >
                                   <div className="text-xs font-semibold text-slate-900">
@@ -751,7 +800,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                               placeholder="Örn. OTV482"
                               className="mt-1 w-full px-3.5 py-2 text-sm font-mono font-semibold tracking-widest uppercase bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
                             />
-                            {joinCode.trim() && (
+                            {joinCode.trim() && codeLookupDone && (
                               <span
                                 className={`mt-1 block text-xs font-medium ${
                                   matchedTeam ? 'text-emerald-700' : 'text-rose-700'

@@ -333,6 +333,6 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: 'Verilerim nerede saklanıyor?',
-    a: 'Mevcut sürümde ekip kayıtları, hesaplar ve çizelgeler cihazınızdaki tarayıcı belleğinde (localStorage) tutulur. Dilediğiniz zaman yönetici profilinden örnek verileri geri yükleyerek veya tarayıcı verilerini temizleyerek kayıtları silebilirsiniz. Ayrıntılar Gizlilik Politikası sayfasında yer alır.',
+    a: 'Hesaplar, ekip kayıtları, çizelgeler, talepler ve ekip mesajları bulut veritabanı Supabase üzerinde saklanır; böylece aynı hesapla farklı cihazlardan giriş yapabilirsiniz. Şifreler açık metin olarak tutulmaz. Kayıtlarınızın silinmesini İletişim sayfasından isteyebilirsiniz. Ayrıntılar Gizlilik Politikası sayfasında yer alır.',
   },
 ];

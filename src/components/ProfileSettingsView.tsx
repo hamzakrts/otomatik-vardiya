@@ -329,7 +329,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <h3 className="text-sm font-semibold text-slate-900">Veri Sıfırlama</h3>
           <p className="text-xs text-slate-500">
-            Hesaplar ve ekip çizelgeleri bu tarayıcıda saklanır. Başlangıç örnek verilerine dönmek için kullanabilirsiniz.
+            Hesaplar ve ekip çizelgeleri bulutta saklanır. Bu seçenek yalnızca örnek Acil Servis ekibini (OTV482) başlangıç haline döndürür; diğer ekipler etkilenmez.
           </p>
           <button
             type="button"

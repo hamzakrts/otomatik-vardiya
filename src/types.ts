@@ -198,5 +198,5 @@ export interface FairnessSummary {
   mandatoryMonthlyHours: number;
 }
 
-export type ManagerView = 'schedule' | 'fairness' | 'requests' | 'staff' | 'settings';
+export type ManagerView = 'schedule' | 'fairness' | 'requests' | 'staff' | 'messages' | 'settings';
 export type EmployeeView = 'schedule' | 'requests';

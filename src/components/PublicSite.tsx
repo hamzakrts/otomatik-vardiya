@@ -963,12 +963,15 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               </section>
 
               <section className="space-y-2">
-                <h2 className="text-lg font-bold text-slate-900">2. Tarayıcıda Saklanan Uygulama Verileri</h2>
+                <h2 className="text-lg font-bold text-slate-900">2. Uygulama Verilerinin Saklanması</h2>
                 <p>
-                  Otomatik Vardiya’nın mevcut sürümünde oluşturduğunuz kullanıcı hesapları, ekip oturum kodları, vardiya kuralları, çalışan isim listeleri, izin talepleri ve aylık çizelgeler uzak bir sunucuya gönderilmez; yalnızca kullandığınız cihazın tarayıcı belleğinde (localStorage) saklanır. Yöneticinin belirlediği ekip mesleği yalnızca yönetici profil ayarlarında görünür.
+                  Oluşturduğunuz kullanıcı hesapları, ekip oturum kodları, vardiya kuralları, çalışan isim listeleri, izin talepleri, aylık çizelgeler ve ekip içi mesajlar, farklı cihazlardan erişilebilmesi için bulut veritabanı hizmeti Supabase üzerinde saklanır. Şifreler açık metin olarak tutulmaz; yalnızca tek yönlü özetleri kaydedilir. Tarayıcınızda yalnızca oturumunuzu hatırlamak için hesap kimliğiniz saklanır.
                 </p>
                 <p>
-                  Kullanıcılar diledikleri zaman tarayıcı ayarlarından site verilerini temizleyerek veya yönetici ayarlarındaki sıfırlama seçeneğini kullanarak kayıtlı verileri cihazlarından kalıcı olarak silebilir.
+                  Ekip verilerini, ilgili ekibin yöneticisi ve oturum koduyla katılıp onaylanan çalışanlar görür. Yöneticinin belirlediği ekip mesleği yalnızca yönetici profil ayarlarında görünür. Çıkış yaptığınızda tarayıcınızdaki oturum bilgisi silinir.
+                </p>
+                <p>
+                  Hesabınızın veya ekibinizin sunucudaki kayıtlarının silinmesini istiyorsanız İletişim sayfasından bize yazabilirsiniz.
                 </p>
               </section>
 
@@ -985,7 +988,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               <section className="space-y-2">
                 <h2 className="text-lg font-bold text-slate-900">4. Güvenlik ve Şifre Kullanımı</h2>
                 <p>
-                  Yerel hesaplarda şifreler en az 8 karakter uzunluğunda olmalıdır. Mevcut tarayıcı tabanlı sürümde gerçek kişisel kimlik numarası, hasta verisi veya hassas kurumsal gizli bilgilerin uygulamaya girilmemesi önerilir.
+                  Hesap şifreleri en az 8 karakter uzunluğunda olmalıdır ve başka hizmetlerde kullandığınız şifrelerden farklı olmalıdır. Mevcut sürümde gerçek kişisel kimlik numarası, hasta verisi veya hassas kurumsal gizli bilgilerin uygulamaya ya da ekip mesajlarına girilmemesi önerilir.
                 </p>
               </section>
 
@@ -1052,7 +1055,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               <section className="space-y-2">
                 <h2 className="text-lg font-bold text-slate-900">4. Sorumluluk Sınırı</h2>
                 <p>
-                  Cihaz belleğinde (localStorage) saklanan verilerin tarayıcı önbelleğinin silinmesi veya cihaz değişikliği nedeniyle kaybolmasından Otomatik Vardiya sorumlu tutulamaz. Önemli çizelgelerin düzenli olarak CSV veya yazdırılabilir HTML/PDF olarak yedeklenmesi önerilir.
+                  Veriler bulut veritabanında saklansa da hizmet kesintisi, bağlantı sorunu veya teknik arızalar nedeniyle oluşabilecek veri kayıplarından Otomatik Vardiya sorumlu tutulamaz. Önemli çizelgelerin düzenli olarak CSV veya yazdırılabilir HTML/PDF olarak yedeklenmesi önerilir.
                 </p>
               </section>
             </div>

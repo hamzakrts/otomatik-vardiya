@@ -1,0 +1,375 @@
+import { supabase } from './supabase';
+import { ShiftRequest, Team, TeamMember, UserAccount, UserRole } from '../types';
+import { buildInitialDatabase } from '../data/seed';
+import { generateTeamCode, normalizeTeamCode } from '../utils/shifts';
+
+/* ------------------------------------------------------------------ */
+/* Row shapes                                                          */
+/* ------------------------------------------------------------------ */
+
+interface UserRow {
+  id: string;
+  name: string;
+  username: string;
+  role: UserRole;
+  team_id: string | null;
+  member_id: string | null;
+}
+
+interface TeamRow {
+  id: string;
+  code: string;
+  name: string;
+  manager_id: string;
+  data: Omit<Team, 'id' | 'code' | 'name' | 'managerId' | 'members' | 'requests'>;
+}
+
+interface MemberRow {
+  id: string;
+  team_id: string;
+  position: number;
+  data: TeamMember;
+}
+
+interface RequestRow {
+  id: string;
+  team_id: string;
+  created_at: string;
+  data: ShiftRequest;
+}
+
+export interface TeamMessage {
+  id: string;
+  team_id: string;
+  sender_user_id: string;
+  sender_name: string;
+  body: string;
+  created_at: string;
+}
+
+const USER_COLUMNS = 'id,name,username,role,team_id,member_id';
+
+function fail(context: string, error: { message: string } | null): never {
+  throw new Error(`${context}: ${error?.message ?? 'bilinmeyen hata'}`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+export function normalizeUsername(username: string): string {
+  return username.trim().toLocaleLowerCase('tr');
+}
+
+/** SHA-256(username:password). Not a substitute for real auth; see supabase/schema.sql. */
+export async function hashPassword(username: string, password: string): Promise<string> {
+  const input = new TextEncoder().encode(`ov:${normalizeUsername(username)}:${password}`);
+  const digest = await crypto.subtle.digest('SHA-256', input);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function rowToUser(row: UserRow): UserAccount {
+  return {
+    id: row.id,
+    name: row.name,
+    username: row.username,
+    password: '',
+    role: row.role,
+    teamId: row.team_id ?? '',
+    memberId: row.member_id ?? undefined,
+  };
+}
+
+/** Fills rule fields that older saved teams may lack. */
+export function normalizeTeam(t: Team): Team {
+  return {
+    ...t,
+    code: normalizeTeamCode(t.code),
+    members: t.members ?? [],
+    requests: t.requests ?? [],
+    schedules: t.schedules ?? {},
+    rules: {
+      ...t.rules,
+      maxConsecutiveAlternateNights:
+        typeof t.rules.maxConsecutiveAlternateNights === 'number'
+          ? t.rules.maxConsecutiveAlternateNights
+          : 2,
+      maxConsecutiveDaysOff:
+        typeof t.rules.maxConsecutiveDaysOff === 'number' ? t.rules.maxConsecutiveDaysOff : 3,
+      annualLeaveBufferBefore: 0,
+      annualLeaveBufferAfter: 0,
+      shareRequestsWithTeam:
+        typeof t.rules.shareRequestsWithTeam === 'boolean' ? t.rules.shareRequestsWithTeam : true,
+      workAreaCount: typeof t.rules.workAreaCount === 'number' ? t.rules.workAreaCount : 1,
+      workAreas: Array.isArray(t.rules.workAreas) ? t.rules.workAreas : [],
+    },
+  };
+}
+
+function teamToRow(team: Team): TeamRow {
+  const { id, code, name, managerId, members: _m, requests: _r, ...data } = team;
+  return { id, code: normalizeTeamCode(code), name, manager_id: managerId, data };
+}
+
+function memberToRow(teamId: string, member: TeamMember, position: number): MemberRow {
+  return { id: member.id, team_id: teamId, position, data: member };
+}
+
+function requestToRow(teamId: string, req: ShiftRequest): RequestRow {
+  return { id: req.id, team_id: teamId, created_at: req.createdAt, data: { ...req, teamId } };
+}
+
+/* ------------------------------------------------------------------ */
+/* Users                                                               */
+/* ------------------------------------------------------------------ */
+
+export async function isUsernameTaken(username: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('ov_users')
+    .select('id')
+    .eq('username', normalizeUsername(username))
+    .limit(1);
+  if (error) fail('Kullanıcı adı kontrol edilemedi', error);
+  return (data ?? []).length > 0;
+}
+
+export async function loginUser(username: string, password: string): Promise<UserAccount | null> {
+  const hash = await hashPassword(username, password);
+  const { data, error } = await supabase.rpc('ov_login', {
+    p_username: normalizeUsername(username),
+    p_password_hash: hash,
+  });
+  if (error) fail('Giriş yapılamadı', error);
+  const row = (Array.isArray(data) ? data[0] : data) as UserRow | undefined;
+  return row ? rowToUser(row) : null;
+}
+
+export async function fetchUserById(userId: string): Promise<UserAccount | null> {
+  const { data, error } = await supabase
+    .from('ov_users')
+    .select(USER_COLUMNS)
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) fail('Kullanıcı okunamadı', error);
+  return data ? rowToUser(data as UserRow) : null;
+}
+
+export async function insertUser(user: UserAccount, password: string): Promise<void> {
+  const { error } = await supabase.from('ov_users').insert({
+    id: user.id,
+    name: user.name,
+    username: normalizeUsername(user.username),
+    password_hash: await hashPassword(user.username, password),
+    role: user.role,
+    team_id: user.teamId || null,
+    member_id: user.memberId ?? null,
+  });
+  if (error) {
+    if (error.code === '23505') throw new Error('Bu kullanıcı adı zaten kayıtlı.');
+    fail('Hesap oluşturulamadı', error);
+  }
+}
+
+export async function updateUserTeam(userId: string, teamId: string): Promise<void> {
+  const { error } = await supabase.from('ov_users').update({ team_id: teamId }).eq('id', userId);
+  if (error) fail('Aktif ekip kaydedilemedi', error);
+}
+
+/* ------------------------------------------------------------------ */
+/* Teams                                                               */
+/* ------------------------------------------------------------------ */
+
+/** Looks a team up by its join code (code is trimmed and upper-cased first). */
+export async function findTeamByCode(code: string): Promise<{ id: string; name: string; code: string } | null> {
+  const clean = normalizeTeamCode(code);
+  if (!clean) return null;
+  const { data, error } = await supabase
+    .from('ov_teams')
+    .select('id,name,code')
+    .eq('code', clean)
+    .maybeSingle();
+  if (error) fail('Ekip aranamadı', error);
+  return data ?? null;
+}
+
+/** Loads full teams (with members and requests) by id. */
+export async function fetchTeams(teamIds: string[]): Promise<Team[]> {
+  const ids = [...new Set(teamIds.filter(Boolean))];
+  if (ids.length === 0) return [];
+  const [teamsRes, membersRes, requestsRes] = await Promise.all([
+    supabase.from('ov_teams').select('id,code,name,manager_id,data').in('id', ids),
+    supabase.from('ov_members').select('id,team_id,position,data').in('team_id', ids).order('position'),
+    supabase
+      .from('ov_requests')
+      .select('id,team_id,created_at,data')
+      .in('team_id', ids)
+      .order('created_at', { ascending: false }),
+  ]);
+  if (teamsRes.error) fail('Ekipler okunamadı', teamsRes.error);
+  if (membersRes.error) fail('Ekip üyeleri okunamadı', membersRes.error);
+  if (requestsRes.error) fail('Talepler okunamadı', requestsRes.error);
+
+  const members = (membersRes.data ?? []) as MemberRow[];
+  const requests = (requestsRes.data ?? []) as RequestRow[];
+  return ((teamsRes.data ?? []) as TeamRow[]).map((row) =>
+    normalizeTeam({
+      ...(row.data as Team),
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      managerId: row.manager_id,
+      members: members.filter((m) => m.team_id === row.id).map((m) => m.data),
+      requests: requests.filter((r) => r.team_id === row.id).map((r) => r.data),
+    })
+  );
+}
+
+/** Every team the user should see: managers get their managed teams, employees their own. */
+export async function fetchWorkspaceTeams(user: UserAccount): Promise<Team[]> {
+  if (user.role !== 'manager') return fetchTeams([user.teamId]);
+  const { data, error } = await supabase.from('ov_teams').select('id').eq('manager_id', user.id);
+  if (error) fail('Ekipler okunamadı', error);
+  return fetchTeams([user.teamId, ...(data ?? []).map((r) => r.id as string)]);
+}
+
+/**
+ * Inserts a brand-new team with all members and requests. If the join code
+ * is already taken, a fresh one is generated; the stored team is returned.
+ */
+export async function insertTeam(team: Team): Promise<Team> {
+  let candidate = { ...team, code: normalizeTeamCode(team.code) };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { error } = await supabase.from('ov_teams').insert(teamToRow(candidate));
+    if (!error) {
+      await pushTeamDiff(undefined, candidate);
+      return candidate;
+    }
+    if (error.code !== '23505') fail('Ekip oluşturulamadı', error);
+    candidate = { ...candidate, code: generateTeamCode([]) };
+  }
+  throw new Error('Benzersiz bir oturum kodu üretilemedi, tekrar deneyin.');
+}
+
+export async function insertMember(teamId: string, member: TeamMember, position: number): Promise<void> {
+  const { error } = await supabase.from('ov_members').insert(memberToRow(teamId, member, position));
+  if (error) fail('Ekibe katılım kaydedilemedi', error);
+}
+
+export async function countMembers(teamId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('ov_members')
+    .select('id', { count: 'exact', head: true })
+    .eq('team_id', teamId);
+  if (error) fail('Ekip üyeleri sayılamadı', error);
+  return count ?? 0;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Writes only what changed between two versions of a team: the team row,
+ * individual member rows and individual request rows. `prev` undefined means
+ * every member and request is new.
+ */
+export async function pushTeamDiff(prev: Team | undefined, next: Team): Promise<void> {
+  if (prev) {
+    const { members: _pm, requests: _pr, ...prevCore } = prev;
+    const { members: _nm, requests: _nr, ...nextCore } = next;
+    if (!same(prevCore, nextCore)) {
+      const { error } = await supabase.from('ov_teams').upsert(teamToRow(next));
+      if (error) fail('Ekip kaydedilemedi', error);
+    }
+  }
+
+  const prevMembers = new Map((prev?.members ?? []).map((m, i) => [m.id, { m, i }]));
+  const memberUpserts = next.members
+    .map((m, i) => ({ m, i }))
+    .filter(({ m, i }) => {
+      const old = prevMembers.get(m.id);
+      return !old || old.i !== i || !same(old.m, m);
+    })
+    .map(({ m, i }) => memberToRow(next.id, m, i));
+  const nextMemberIds = new Set(next.members.map((m) => m.id));
+  const memberDeletes = [...prevMembers.keys()].filter((id) => !nextMemberIds.has(id));
+
+  const prevRequests = new Map((prev?.requests ?? []).map((r) => [r.id, r]));
+  const requestUpserts = next.requests
+    .filter((r) => !same(prevRequests.get(r.id), r))
+    .map((r) => requestToRow(next.id, r));
+  const nextRequestIds = new Set(next.requests.map((r) => r.id));
+  const requestDeletes = [...prevRequests.keys()].filter((id) => !nextRequestIds.has(id));
+
+  const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
+  if (memberUpserts.length) ops.push(supabase.from('ov_members').upsert(memberUpserts));
+  if (memberDeletes.length) ops.push(supabase.from('ov_members').delete().in('id', memberDeletes));
+  if (requestUpserts.length) ops.push(supabase.from('ov_requests').upsert(requestUpserts));
+  if (requestDeletes.length) ops.push(supabase.from('ov_requests').delete().in('id', requestDeletes));
+  const results = await Promise.all(ops);
+  const failed = results.find((r) => r.error);
+  if (failed) fail('Değişiklikler kaydedilemedi', failed.error);
+}
+
+/* ------------------------------------------------------------------ */
+/* Demo data                                                           */
+/* ------------------------------------------------------------------ */
+
+export const DEMO_TEAM_ID = 'team-demo-1';
+export const DEMO_USER_IDS = { manager: 'usr-mgr-1', employee: 'usr-emp-1' } as const;
+const DEMO_USERNAMES = new Set(['yonetici', 'calisan']);
+
+export function isDemoUsername(username: string): boolean {
+  return DEMO_USERNAMES.has(normalizeUsername(username));
+}
+
+/** Creates the sample team and accounts if missing; `reset` rebuilds the team from scratch. */
+export async function ensureDemoSeed(reset = false): Promise<void> {
+  if (!reset) {
+    const { data, error } = await supabase.from('ov_teams').select('id').eq('id', DEMO_TEAM_ID).maybeSingle();
+    if (error) fail('Örnek veri kontrol edilemedi', error);
+    if (data) return;
+  }
+  const seed = buildInitialDatabase();
+  const team = normalizeTeam(seed.teams[0]);
+
+  const del = await supabase.from('ov_teams').delete().eq('id', DEMO_TEAM_ID); // cascades members/requests/messages
+  if (del.error) fail('Örnek veri sıfırlanamadı', del.error);
+  const ins = await supabase.from('ov_teams').insert(teamToRow(team));
+  if (ins.error) fail('Örnek ekip yüklenemedi', ins.error);
+  await pushTeamDiff(undefined, team);
+
+  for (const u of seed.users) {
+    const exists = await fetchUserById(u.id);
+    if (exists) {
+      await updateUserTeam(u.id, DEMO_TEAM_ID);
+    } else {
+      await insertUser(u, u.password);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Team messages                                                       */
+/* ------------------------------------------------------------------ */
+
+export async function fetchTeamMessages(teamId: string, limit = 100): Promise<TeamMessage[]> {
+  const { data, error } = await supabase
+    .from('team_messages')
+    .select('id,team_id,sender_user_id,sender_name,body,created_at')
+    .eq('team_id', teamId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) fail('Mesajlar okunamadı', error);
+  return ((data ?? []) as TeamMessage[]).reverse();
+}
+
+export async function sendTeamMessage(teamId: string, sender: UserAccount, body: string): Promise<TeamMessage> {
+  const { data, error } = await supabase
+    .from('team_messages')
+    .insert({ team_id: teamId, sender_user_id: sender.id, sender_name: sender.name, body: body.trim() })
+    .select('id,team_id,sender_user_id,sender_name,body,created_at')
+    .single();
+  if (error) fail('Mesaj gönderilemedi', error);
+  return data as TeamMessage;
+}
