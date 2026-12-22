@@ -1255,13 +1255,14 @@ export default function App() {
           page={publicRoute}
           onNavigate={(p) => navigatePublic(p)}
           onOpenAuth={(mode) => navigatePublic(mode)}
-          quickListSlot={
+          renderQuickList={(embedded) => (
             <QuickListPage
               showAdSlots
+              embedded={embedded}
               onExportToTeam={handleStashQuickList}
               exportHint="Liste yalnızca bu cihazda bekletilir. Yönetici hesabınızla girdiğinizde onayınızla ekibin çizelgesine aktarılır."
             />
-          }
+          )}
         />
         {toast && (
           <div
