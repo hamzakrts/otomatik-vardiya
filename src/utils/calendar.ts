@@ -95,6 +95,107 @@ const MOVABLE_HOLIDAYS: Record<string, HolidayEntry> = {
   '2029-04-27': { name: 'Kurban Bayramı 4. Gün' },
 };
 
+/* ------------------------------------------------------------------ */
+/* Rolling calendar range                                              */
+/* ------------------------------------------------------------------ */
+
+/** Earliest year the app offers (first schedules were made in 2024). */
+export const CALENDAR_MIN_YEAR = 2024;
+
+/**
+ * Selectable range always ends on 31 December of next year, so it rolls forward
+ * by itself every new year (e.g. in 2026 the last selectable day is 2027-12-31).
+ */
+export function getCalendarBounds(today: Date = new Date()): {
+  minYear: number;
+  maxYear: number;
+  minDate: string;
+  maxDate: string;
+  minMonthKey: string;
+  maxMonthKey: string;
+} {
+  const maxYear = today.getFullYear() + 1;
+  const minYear = Math.min(CALENDAR_MIN_YEAR, today.getFullYear());
+  return {
+    minYear,
+    maxYear,
+    minDate: `${minYear}-01-01`,
+    maxDate: `${maxYear}-12-31`,
+    minMonthKey: `${minYear}-01`,
+    maxMonthKey: `${maxYear}-12`,
+  };
+}
+
+/** Years shown in year pickers (min…max, inclusive). */
+export function getCalendarYears(today: Date = new Date()): number[] {
+  const { minYear, maxYear } = getCalendarBounds(today);
+  return Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i);
+}
+
+/** Keeps a month key inside the rolling range. */
+export function clampMonthKey(monthKey: string, today: Date = new Date()): string {
+  const { minMonthKey, maxMonthKey } = getCalendarBounds(today);
+  if (monthKey < minMonthKey) return minMonthKey;
+  if (monthKey > maxMonthKey) return maxMonthKey;
+  return monthKey;
+}
+
+/* ------------------------------------------------------------------ */
+/* Religious holidays beyond the official table                        */
+/* ------------------------------------------------------------------ */
+
+const movableCache = new Map<number, Record<string, HolidayEntry>>();
+
+function isoFromUtc(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Ramazan / Kurban Bayramı for years not in MOVABLE_HOLIDAYS, derived from the
+ * Umm al-Qura Hijri calendar built into the browser. Diyanet's official dates can
+ * differ by a day; the manager can correct a day in the day editor.
+ */
+function computeMovableHolidays(year: number): Record<string, HolidayEntry> {
+  const cached = movableCache.get(year);
+  if (cached) return cached;
+  const out: Record<string, HolidayEntry> = {};
+  try {
+    const fmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+    const add = (first: Date, label: string, days: number) => {
+      const arife = new Date(first.getTime() - 86400000);
+      out[isoFromUtc(arife)] = { name: `${label} Arifesi`, halfDay: true };
+      for (let i = 0; i < days; i++) {
+        out[isoFromUtc(new Date(first.getTime() + i * 86400000))] = { name: `${label} ${i + 1}. Gün` };
+      }
+    };
+    for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d = new Date(d.getTime() + 86400000)) {
+      const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]));
+      if (parts.month === '10' && parts.day === '1') add(d, 'Ramazan Bayramı', 3);
+      if (parts.month === '12' && parts.day === '10') add(d, 'Kurban Bayramı', 4);
+    }
+  } catch {
+    // Browser without the Hijri calendar: only fixed holidays are marked.
+  }
+  movableCache.set(year, out);
+  return out;
+}
+
+function hasTableYear(year: number): boolean {
+  return Object.keys(MOVABLE_HOLIDAYS).some((k) => k.startsWith(`${year}-`));
+}
+
+/** Official religious holidays of a year: the Diyanet table when available, else computed. */
+function movableHolidaysOf(year: number): Record<string, HolidayEntry> {
+  if (hasTableYear(year)) {
+    return Object.fromEntries(Object.entries(MOVABLE_HOLIDAYS).filter(([k]) => k.startsWith(`${year}-`)));
+  }
+  return computeMovableHolidays(year);
+}
+
+function movableHolidayOn(dateStr: string): HolidayEntry | undefined {
+  return movableHolidaysOf(Number(dateStr.slice(0, 4)))[dateStr];
+}
+
 export interface SpecialDay {
   dateStr: string;
   name: string;
@@ -114,10 +215,8 @@ export function listSpecialDays(year: number): SpecialDay[] {
     const dateStr = `${year}-${md}`;
     out.set(dateStr, { dateStr, name: h.name, kind: 'holiday', halfDay: h.halfDay });
   }
-  for (const [dateStr, h] of Object.entries(MOVABLE_HOLIDAYS)) {
-    if (dateStr.startsWith(`${year}-`)) {
-      out.set(dateStr, { dateStr, name: h.name, kind: 'holiday', halfDay: h.halfDay });
-    }
+  for (const [dateStr, h] of Object.entries(movableHolidaysOf(year))) {
+    out.set(dateStr, { dateStr, name: h.name, kind: 'holiday', halfDay: h.halfDay });
   }
   for (const [md, name] of Object.entries(TRACKED_SPECIAL_DAYS)) {
     const dateStr = `${year}-${md}`;
@@ -129,7 +228,7 @@ export function listSpecialDays(year: number): SpecialDay[] {
 /** True for official holidays and tracked special days such as 14 Şubat. */
 export function isTrackedSpecialDate(dateStr: string): boolean {
   const md = dateStr.slice(5);
-  return Boolean(FIXED_HOLIDAYS[md] || MOVABLE_HOLIDAYS[dateStr] || TRACKED_SPECIAL_DAYS[md]);
+  return Boolean(FIXED_HOLIDAYS[md] || movableHolidayOn(dateStr) || TRACKED_SPECIAL_DAYS[md]);
 }
 
 export function pad2(n: number): string {
@@ -252,7 +351,7 @@ export function buildMonthCalendar(
     const dateStr = getDateString(year, monthIndex, day);
     const mmdd = `${pad2(monthIndex + 1)}-${pad2(day)}`;
 
-    const builtInHoliday = MOVABLE_HOLIDAYS[dateStr] ?? FIXED_HOLIDAYS[mmdd];
+    const builtInHoliday = movableHolidayOn(dateStr) ?? FIXED_HOLIDAYS[mmdd];
     const override = overrides[day];
 
     const isAdminLeave = Boolean(override?.isAdminLeave);

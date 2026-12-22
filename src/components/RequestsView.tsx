@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarOff, Check, Plus, Trash2, X } from 'lucide-react';
 import { RequestStatus, RequestType, ShiftRequest, Team } from '../types';
-import { expandDateRange, formatShortDatesSummary } from '../utils/calendar';
+import { expandDateRange, formatShortDatesSummary, getCalendarBounds } from '../utils/calendar';
 import { getRequestTypeLabel } from './EmployeePortal';
 
 interface RequestsViewProps {
@@ -143,6 +143,8 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             <input
               type="date"
               value={startDate}
+              min={getCalendarBounds().minDate}
+              max={getCalendarBounds().maxDate}
               onChange={(e) => {
                 setStartDate(e.target.value);
                 if (e.target.value > endDate) setEndDate(e.target.value);
@@ -156,6 +158,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
               type="date"
               value={endDate}
               min={startDate}
+              max={getCalendarBounds().maxDate}
               onChange={(e) => setEndDate(e.target.value)}
               className="mt-1 w-full px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
             />

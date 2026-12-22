@@ -1,5 +1,6 @@
 export type PublicPageId =
   | 'home'
+  | 'hizli-liste'
   | 'rehber'
   | 'hakkimizda'
   | 'iletisim'

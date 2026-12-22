@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Zap,
   Copy,
   Check,
   Download,
@@ -38,7 +39,10 @@ import {
 } from './types';
 import {
   buildMonthCalendar,
+  clampMonthKey,
   formatMonthLabel,
+  getCalendarBounds,
+  getCalendarYears,
   getMonthKey,
   getNextMonthKey,
   getPrevMonthKey,
@@ -71,6 +75,13 @@ import {
   updateUserTeam,
 } from './lib/remoteDb';
 import { TeamChat } from './components/TeamChat';
+import { QuickListPage } from './components/QuickListPage';
+import {
+  applyQuickListImport,
+  planQuickListImport,
+  QUICK_LIST_PENDING_KEY,
+  QuickListResult,
+} from './utils/quickList';
 import { DayAssignmentPanel } from './components/DayAssignmentPanel';
 import { BalanceReportCard } from './components/BalanceReportCard';
 import { CeteleView } from './components/CeteleView';
@@ -105,6 +116,7 @@ const HASH_TO_ROUTE: Record<string, PublicRoute> = {
   '/konu/takvim-ve-resmi-tatiller': 'topic-takvim',
   '/giris': 'login',
   '/kaydol': 'register',
+  '/hizli-liste': 'hizli-liste',
 };
 
 const ROUTE_TO_HASH: Record<PublicRoute, string> = {
@@ -122,6 +134,7 @@ const ROUTE_TO_HASH: Record<PublicRoute, string> = {
   'topic-takvim': '#/konu/takvim-ve-resmi-tatiller',
   login: '#/giris',
   register: '#/kaydol',
+  'hizli-liste': '#/hizli-liste',
 };
 
 function readPublicRouteFromHash(): PublicRoute {
@@ -131,7 +144,6 @@ function readPublicRouteFromHash(): PublicRoute {
 
 /** Only the logged-in user's id is kept locally; all team data lives in Supabase. */
 const SESSION_KEY = 'otomatik_vardiya_session_v1';
-const YEAR_OPTIONS = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
 const EMPTY_DB: AppDatabase = { users: [], teams: [], currentUserId: null };
 
 function readSessionUserId(): string | null {
@@ -160,10 +172,14 @@ export default function App() {
   const viewerRef = useRef<UserAccount | null>(null);
   const [managerView, setManagerView] = useState<ManagerView>('schedule');
   const [employeeTab, setEmployeeTab] = useState<'schedule' | 'messages'>('schedule');
-  const [monthKey, setMonthKey] = useState<string>(() => {
+  const [monthKey, setMonthKeyRaw] = useState<string>(() => {
     const now = new Date();
     return getMonthKey(now.getFullYear(), now.getMonth());
   });
+  /** Month navigation never leaves the rolling range (… 31 December of next year). */
+  const setMonthKey = useCallback((mk: string) => setMonthKeyRaw(clampMonthKey(mk)), []);
+  const calendarBounds = getCalendarBounds();
+  const yearOptions = getCalendarYears();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [warningsByKey, setWarningsByKey] = useState<Record<string, string[]>>({});
   const [copiedCode, setCopiedCode] = useState(false);
@@ -865,6 +881,63 @@ export default function App() {
     showToast('Talep silindi.', 'info');
   };
 
+  /* ---------------- Hızlı Liste → ekip aktarımı (yalnızca onayla) ---------------- */
+  const [pendingQuickList, setPendingQuickList] = useState<QuickListResult | null>(() => {
+    try {
+      const raw = localStorage.getItem(QUICK_LIST_PENDING_KEY);
+      return raw ? (JSON.parse(raw) as QuickListResult) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const clearPendingQuickList = useCallback(() => {
+    localStorage.removeItem(QUICK_LIST_PENDING_KEY);
+    setPendingQuickList(null);
+  }, []);
+
+  /** Public site: keep the list on this device only, then ask the manager to sign in. */
+  const handleStashQuickList = (result: QuickListResult) => {
+    try {
+      localStorage.setItem(QUICK_LIST_PENDING_KEY, JSON.stringify(result));
+    } catch {
+      showToast('Liste bu cihazda saklanamadı; tarayıcı depolaması kapalı olabilir.', 'warn');
+      return;
+    }
+    setPendingQuickList(result);
+    navigatePublic('login');
+    showToast('Liste bu cihazda bekletiliyor. Yönetici hesabınızla girince "Ekibe aktar" ile onaylayabilirsiniz.', 'info');
+  };
+
+  /** Manager session: shows what will change and writes only after confirmation. */
+  const requestQuickListImport = (result: QuickListResult) => {
+    if (!currentTeam || currentUser?.role !== 'manager' || currentTeam.managerId !== currentUser.id) {
+      showToast('Listeyi ekibe yalnızca ekibin yöneticisi aktarabilir.', 'warn');
+      return;
+    }
+    const plan = planQuickListImport(result, currentTeam);
+    const matched = result.input.names.length - plan.newMembers.length;
+    const lines = [
+      `${result.dates.length} gün, ${plan.monthKeys.map(formatMonthLabel).join(', ')} çizelgesine yazılacak.`,
+      `${matched} kişi ekipteki adla eşleşti${plan.newMembers.length ? `, ${plan.newMembers.length} yeni kişi ekip listesine eklenecek (${plan.newMembers.map((m) => m.name).join(', ')})` : ''}.`,
+      'Bu kişilerin o günlerdeki mevcut hücreleri değiştirilir; diğer kişiler ve günler olduğu gibi kalır. Değişiklik, siz paylaşana kadar çalışanlara görünmez.',
+      ...plan.typeNotes,
+    ];
+    setConfirmModal({
+      title: 'Hızlı listeyi ekibe aktar',
+      description: lines.join(' '),
+      confirmLabel: 'Ekibe aktar',
+      onConfirm: () => {
+        const teamId = currentTeam.id;
+        updateTeam(teamId, (t) => applyQuickListImport(result, t, planQuickListImport(result, t)));
+        clearPendingQuickList();
+        setMonthKey(result.dates[0].slice(0, 7));
+        setManagerView('schedule');
+        showToast('Hızlı liste ekibin çizelgesine aktarıldı.', 'success');
+      },
+    });
+  };
+
   const handleAddMember = (name: string, exemptFromNight: boolean) => {
     if (!currentTeam) return;
     const m: TeamMember = {
@@ -1041,6 +1114,13 @@ export default function App() {
           page={publicRoute}
           onNavigate={(p) => navigatePublic(p)}
           onOpenAuth={(mode) => navigatePublic(mode)}
+          quickListSlot={
+            <QuickListPage
+              onBack={() => navigatePublic('home')}
+              onExportToTeam={handleStashQuickList}
+              exportHint="Liste yalnızca bu cihazda bekletilir. Yönetici hesabınızla girdiğinizde onayınızla ekibin çizelgesine aktarılır."
+            />
+          }
         />
         {toast && (
           <div
@@ -1065,7 +1145,8 @@ export default function App() {
       <button
         type="button"
         onClick={() => setMonthKey(getPrevMonthKey(monthKey))}
-        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+        disabled={monthKey <= calendarBounds.minMonthKey}
+        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-30 disabled:pointer-events-none"
         aria-label="Önceki ay"
       >
         <ChevronLeft className="w-4 h-4" />
@@ -1087,7 +1168,7 @@ export default function App() {
           onChange={(e) => setMonthKey(getMonthKey(Number(e.target.value), monthIndex))}
           className="bg-transparent hover:bg-slate-100 px-1.5 py-1 rounded-md text-sm font-mono font-semibold text-slate-900 focus:outline-none cursor-pointer"
         >
-          {YEAR_OPTIONS.map((y) => (
+          {yearOptions.map((y) => (
             <option key={y} value={y}>
               {y}
             </option>
@@ -1097,7 +1178,8 @@ export default function App() {
       <button
         type="button"
         onClick={() => setMonthKey(getNextMonthKey(monthKey))}
-        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+        disabled={monthKey >= calendarBounds.maxMonthKey}
+        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-30 disabled:pointer-events-none"
         aria-label="Sonraki ay"
       >
         <ChevronRight className="w-4 h-4" />
@@ -1289,7 +1371,10 @@ export default function App() {
             ),
     },
     ...(canViewCetele(currentTeam, currentUser)
-      ? [{ id: 'cetele' as const, label: 'Çetele', icon: ClipboardList }]
+      ? [
+          { id: 'quick' as const, label: 'Hızlı Liste', icon: Zap },
+          { id: 'cetele' as const, label: 'Çetele', icon: ClipboardList },
+        ]
       : []),
     { id: 'messages', label: 'Ekip Mesajları', icon: MessageSquare },
     { id: 'settings', label: 'Profil ve Ayarlar', icon: SlidersHorizontal },
@@ -1703,6 +1788,42 @@ export default function App() {
               onDeleteMember={handleDeleteMember}
               onDeleteMembersBulk={handleDeleteMembersBulk}
             />
+          )}
+
+          {pendingQuickList && canViewCetele(currentTeam, currentUser) && (
+            <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 no-print">
+              <div className="flex-1 text-sm text-teal-950">
+                <span className="font-semibold">Aktarılmayı bekleyen hızlı liste var:</span>{' '}
+                {pendingQuickList.input.names.length} kişi, {pendingQuickList.dates.length} gün (
+                {pendingQuickList.dates[0].split('-').reverse().join('.')} –{' '}
+                {pendingQuickList.dates[pendingQuickList.dates.length - 1].split('-').reverse().join('.')}). Onaylamadan ekip tablosuna yazılmaz.
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => requestQuickListImport(pendingQuickList)}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+                >
+                  Ekibe aktar
+                </button>
+                <button
+                  type="button"
+                  onClick={clearPendingQuickList}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                >
+                  Vazgeç
+                </button>
+              </div>
+            </div>
+          )}
+
+          {managerView === 'quick' && canViewCetele(currentTeam, currentUser) && (
+            <div className="-mx-4 lg:-mx-6 -mt-4 lg:-mt-6">
+              <QuickListPage
+                onExportToTeam={requestQuickListImport}
+                exportHint={`Onayınızdan sonra "${currentTeam.name}" ekibinin çizelgesine yazılır; siz paylaşana kadar çalışanlar görmez.`}
+              />
+            </div>
           )}
 
           {managerView === 'cetele' && canViewCetele(currentTeam, currentUser) && (

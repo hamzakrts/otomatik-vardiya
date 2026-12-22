@@ -4,7 +4,11 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
   Menu,
+  MessageSquare,
+  Users,
+  Zap,
 } from 'lucide-react';
 import {
   FAQ_ITEMS,
@@ -20,6 +24,8 @@ interface PublicSiteProps {
   page: PublicPageId;
   onNavigate: (page: PublicPageId) => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
+  /** Rendered on the "hizli-liste" page (the account-free generator). */
+  quickListSlot?: React.ReactNode;
 }
 
 const FallbackMedia: React.FC<{ label: string; className?: string }> = ({
@@ -56,6 +62,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   page,
   onNavigate,
   onOpenAuth,
+  quickListSlot,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -285,9 +292,72 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       </header>
 
       <main className="flex-1">
+        {page === 'hizli-liste' && quickListSlot}
+
         {/* HOME LANDING PAGE */}
         {page === 'home' && (
           <div>
+            {/* Intro + two lanes: account-free quick list or the team workspace */}
+            <section className="bg-gradient-to-b from-teal-50/80 to-white border-b border-slate-200">
+              <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-8 sm:py-10 space-y-6">
+                <p
+                  className="text-center font-semibold text-slate-900 leading-snug mx-auto max-w-[46ch]"
+                  style={{ fontSize: 'clamp(1.2rem, 2.4vw, 1.75rem)', textWrap: 'balance' }}
+                >
+                  İster tek tıkla liste oluştur, istersen ekip kurup aynı kurallarla her ay yeni liste yap.
+                </p>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => go('hizli-liste')}
+                    className="group text-left bg-white border-2 border-teal-600 rounded-2xl p-5 sm:p-6 hover:shadow-md transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/25"
+                  >
+                    <div className="flex items-center gap-2 text-teal-800">
+                      <Zap className="w-5 h-5" />
+                      <span className="text-lg font-bold">Hızlı Liste Oluştur</span>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600">
+                      Hesap ve ekip gerekmez. İsimleri, tarih aralığını ve vardiya tiplerini yazın; adil listeyi hemen kopyalayın,
+                      yazdırın ya da tablo olarak indirin.
+                    </p>
+                    <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-teal-700 group-hover:bg-teal-800 px-4 py-2 rounded-lg">
+                      Hemen başla <ArrowRight className="w-4 h-4" />
+                    </span>
+                  </button>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                    <div className="flex items-center gap-2 text-slate-900">
+                      <Users className="w-5 h-5 text-teal-700" />
+                      <span className="text-lg font-bold">Ekip Alanı</span>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600">
+                      Ekip kodunuzla girin; kurallarınız saklansın, her ay aynı düzenle yeni liste çıkarın.
+                    </p>
+                    <ul className="mt-3 space-y-1 text-xs text-slate-600">
+                      <li className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-teal-700" /> Ekip kodu ile ortak çalışma alanı</li>
+                      <li className="flex items-center gap-1.5"><MessageSquare className="w-3.5 h-3.5 text-teal-700" /> Fotoğraflı ekip mesajlaşması</li>
+                      <li className="flex items-center gap-1.5"><ClipboardList className="w-3.5 h-3.5 text-teal-700" /> Yöneticiye özel çetele ve dengeleme</li>
+                    </ul>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => openAuth('login')}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 px-4 py-2 rounded-lg"
+                      >
+                        Ekip Alanına Gir <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAuth('register')}
+                        className="text-sm font-medium text-slate-700 hover:text-teal-800 underline underline-offset-4"
+                      >
+                        Yeni ekip kur
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
             {/* Hero Section — Balanced 2-Column Split */}
             <section className="bg-white border-b border-slate-200">
               <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-8 sm:py-12 md:py-16">

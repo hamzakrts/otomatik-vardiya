@@ -51,8 +51,32 @@ export interface TeamMessage {
 
 const USER_COLUMNS = 'id,name,username,role,team_id,member_id';
 
+/** Supabase/network messages arrive in English; the UI shows them in Turkish. */
+const ERROR_TRANSLATIONS: [RegExp, string][] = [
+  [/bucket not found/i, 'fotoğraf deposu bulunamadı (Supabase Storage ayarı eksik)'],
+  [/object not found|not found/i, 'kayıt bulunamadı'],
+  [/row-level security|violates.*policy|permission denied|not authorized|unauthorized/i, 'bu işlem için yetkiniz yok'],
+  [/duplicate key|already exists/i, 'bu kayıt zaten var'],
+  [/violates foreign key/i, 'bağlı kayıt bulunamadı'],
+  [/violates check constraint/i, 'girilen bilgi kurallara uymuyor'],
+  [/violates not-null|null value in column/i, 'zorunlu bir alan boş bırakıldı'],
+  [/payload too large|exceeded the maximum allowed size|too large/i, 'dosya boyutu sınırı aşıldı'],
+  [/mime type .* is not supported|invalid mime/i, 'bu dosya türü desteklenmiyor'],
+  [/failed to fetch|networkerror|network request failed|load failed/i, 'bağlantı kurulamadı, internetinizi kontrol edin'],
+  [/timeout|timed out/i, 'sunucu zamanında yanıt vermedi'],
+  [/jwt|invalid api key|apikey/i, 'sunucu anahtarı geçersiz'],
+  [/does not exist/i, 'veritabanı güncellemesi eksik'],
+];
+
+export function translateError(message: string | undefined): string {
+  if (!message) return 'bilinmeyen hata';
+  for (const [re, tr] of ERROR_TRANSLATIONS) if (re.test(message)) return tr;
+  // Already Turkish (our own messages) or unknown: keep, but never show raw English sentences.
+  return /[çğıöşüÇĞİÖŞÜ]/.test(message) ? message : 'beklenmeyen bir sunucu hatası oluştu';
+}
+
 function fail(context: string, error: { message: string } | null): never {
-  throw new Error(`${context}: ${error?.message ?? 'bilinmeyen hata'}`);
+  throw new Error(`${context}: ${translateError(error?.message)}`);
 }
 
 /* ------------------------------------------------------------------ */
