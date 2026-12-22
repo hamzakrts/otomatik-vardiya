@@ -164,6 +164,73 @@ export const QUICK_LIST_HISTORY_KEY = 'ov_quick_list_history_v2';
 /** Set by the home page's "Örnek Veri ile Doldur" button */
 export const QUICK_LIST_SAMPLE_FLAG = 'ov_quick_list_fill_sample';
 
+/* ------------------------------------------------------------------ */
+/* Storage: Hızlı Liste lives only as long as the visit                */
+/* ------------------------------------------------------------------ */
+/*
+ * Names, labels, rules and the generated list are never written to localStorage.
+ * They sit in sessionStorage so a reload or back/forward in the same tab keeps
+ * them, and they are wiped when a new visit starts (a page opened by typing the
+ * address, a link, a bookmark or a restored tab), so a new session starts empty.
+ * Team data lives in Supabase and is not touched here.
+ */
+const QUICK_SESSION_KEYS = [QUICK_LIST_DRAFT_KEY, QUICK_LIST_HISTORY_KEY, QUICK_LIST_PENDING_KEY, QUICK_LIST_MOVE_PROMPT_KEY];
+/** Keys older versions kept in localStorage: removed on every load. */
+const QUICK_LEGACY_LOCAL_KEYS = ['ov_quick_list_draft_v1', QUICK_LIST_DRAFT_KEY, QUICK_LIST_HISTORY_KEY, QUICK_LIST_PENDING_KEY];
+
+/** Same tab, same visit: a reload or back/forward. Anything else is a new visit. */
+function isSameVisitLoad(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === 'reload' || nav?.type === 'back_forward';
+  } catch {
+    return false;
+  }
+}
+
+/** Runs once per page load, before any Hızlı Liste state is read. */
+function resetQuickListStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    for (const k of QUICK_LEGACY_LOCAL_KEYS) window.localStorage.removeItem(k);
+  } catch {
+    // storage disabled
+  }
+  if (isSameVisitLoad()) return;
+  try {
+    for (const k of QUICK_SESSION_KEYS) window.sessionStorage.removeItem(k);
+  } catch {
+    // storage disabled
+  }
+}
+resetQuickListStorage();
+
+/** Hızlı Liste storage for this visit only (sessionStorage; never localStorage). */
+export const quickStore = {
+  get(key: string): string | null {
+    try {
+      return typeof window === 'undefined' ? null : window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): boolean {
+    try {
+      window.sessionStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  remove(key: string): void {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // storage disabled
+    }
+  },
+};
+
 const SPECIAL_LABEL: Record<Exclude<QuickSpecial, ''>, string> = {
   'Nİ': 'Boş gün (vardiya sonrası)',
   'Yİ': 'İzin',
@@ -644,7 +711,7 @@ interface QuickHistoryEntry {
 
 function readHistory(): QuickHistoryEntry[] {
   try {
-    const raw = localStorage.getItem(QUICK_LIST_HISTORY_KEY);
+    const raw = quickStore.get(QUICK_LIST_HISTORY_KEY);
     const list = raw ? (JSON.parse(raw) as QuickHistoryEntry[]) : [];
     return Array.isArray(list) ? list.filter((e) => e && typeof e.endDate === 'string' && e.last && typeof e.last === 'object') : [];
   } catch {
@@ -672,11 +739,7 @@ export function rememberQuickList(r: QuickListResult): void {
   const list = readHistory().filter((e) => e.endDate !== endDate);
   list.push({ endDate, last: lastDayShifts(r) });
   list.sort((a, b) => a.endDate.localeCompare(b.endDate));
-  try {
-    localStorage.setItem(QUICK_LIST_HISTORY_KEY, JSON.stringify(list.slice(-24)));
-  } catch {
-    // storage full or disabled
-  }
+  quickStore.set(QUICK_LIST_HISTORY_KEY, JSON.stringify(list.slice(-24)));
 }
 
 /** Last-day shifts of a list made here that ended the day before `startDate`, if any. */
@@ -2032,6 +2095,25 @@ export function planQuickListImport(r: QuickListResult, team: Team): QuickImport
 }
 
 /** Writes the quick list into the team's monthly schedules (overwrites only those people/days). */
+/**
+ * How many filled team cells the import would replace (people already in the team who
+ * already have something written on those days). 0 means the import only adds.
+ */
+export function countQuickImportOverwrites(r: QuickListResult, team: Team, plan: QuickImportPlan): number {
+  const existing = new Set(team.members.map((m) => m.id));
+  let n = 0;
+  r.dates.forEach((dateStr) => {
+    const cells = team.schedules[dateStr.slice(0, 7)]?.cells;
+    if (!cells) return;
+    const dayNum = Number(dateStr.slice(8, 10));
+    for (const name of r.settings.names) {
+      const id = plan.memberIdByName[name];
+      if (id && existing.has(id) && cells[id]?.[dayNum]?.code) n++;
+    }
+  });
+  return n;
+}
+
 export function applyQuickListImport(r: QuickListResult, team: Team, plan: QuickImportPlan): Team {
   const schedules: Record<string, MonthSchedule> = { ...team.schedules };
   r.dates.forEach((dateStr, di) => {

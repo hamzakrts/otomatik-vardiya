@@ -77,9 +77,11 @@ import { TeamChat } from './components/TeamChat';
 import { QuickListPage } from './components/QuickListPage';
 import {
   applyQuickListImport,
+  countQuickImportOverwrites,
   planQuickListImport,
   QUICK_LIST_MOVE_PROMPT_KEY,
   QUICK_LIST_PENDING_KEY,
+  quickStore,
   QuickListResult,
   holdsHardLines,
   nextSeed,
@@ -1004,7 +1006,7 @@ export default function App() {
   /* ---------------- Hızlı Liste → ekip aktarımı (yalnızca onayla) ---------------- */
   const [pendingQuickList, setPendingQuickList] = useState<QuickListResult | null>(() => {
     try {
-      const raw = localStorage.getItem(QUICK_LIST_PENDING_KEY);
+      const raw = quickStore.get(QUICK_LIST_PENDING_KEY);
       return raw ? (JSON.parse(raw) as QuickListResult) : null;
     } catch {
       return null;
@@ -1012,15 +1014,14 @@ export default function App() {
   });
 
   const clearPendingQuickList = useCallback(() => {
-    localStorage.removeItem(QUICK_LIST_PENDING_KEY);
+    quickStore.remove(QUICK_LIST_PENDING_KEY);
     setPendingQuickList(null);
   }, []);
 
   /** Public site: keep the list on this device only, then ask the manager to sign in. */
   const handleStashQuickList = (result: QuickListResult) => {
-    try {
-      localStorage.setItem(QUICK_LIST_PENDING_KEY, JSON.stringify(result));
-    } catch {
+    // This tab only (sessionStorage): kept through sign-in, gone when the session ends.
+    if (!quickStore.set(QUICK_LIST_PENDING_KEY, JSON.stringify(result))) {
       showToast('Liste bu cihazda saklanamadı; tarayıcı depolaması kapalı olabilir.', 'warn');
       return;
     }
@@ -1064,8 +1065,11 @@ export default function App() {
     });
   };
 
-  // "Bu Listeyi Ekibe Taşı" on the public site, then sign-in: open the transfer dialog
-  // straight away (names, labels and dates into the team draft), once per move.
+  // "Bu Listeyi Ekibe Taşı" on the public site, then sign-in: the names, labels, dates and
+  // rules go into the team in one step, before anything else is shown. The team's member
+  // list (the list every check reads) has them at once, and the waiting copy is removed
+  // so nothing can be added twice. Only when the import would replace cells already
+  // filled in for people of this team is the confirmation still asked.
   useEffect(() => {
     if (!pendingQuickList || !currentTeam || !canViewCetele(currentTeam, currentUser)) return;
     let wanted = false;
@@ -1075,7 +1079,19 @@ export default function App() {
     } catch {
       wanted = false;
     }
-    if (wanted) requestQuickListImport(pendingQuickList);
+    if (!wanted) return;
+    const result = pendingQuickList;
+    if (countQuickImportOverwrites(result, currentTeam, planQuickListImport(result, currentTeam)) > 0) {
+      requestQuickListImport(result);
+      return;
+    }
+    // The plan is made again inside the update from the latest team, so names already
+    // in the team are matched, never added a second time.
+    updateTeam(currentTeam.id, (t) => applyQuickListImport(result, t, planQuickListImport(result, t)));
+    clearPendingQuickList();
+    setMonthKey(result.dates[0].slice(0, 7));
+    setManagerView('schedule');
+    showToast(`Hızlı liste ekibe taşındı: ${result.settings.names.length} kişi ve çizelgesi eklendi.`, 'success');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingQuickList, currentTeam?.id, currentUser?.id]);
 

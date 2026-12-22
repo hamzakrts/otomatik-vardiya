@@ -43,6 +43,7 @@ import {
   parseNames,
   QUICK_DAILY_HOURS,
   QUICK_LIST_DRAFT_KEY,
+  quickStore,
   QUICK_LIST_MAX_MID,
   QUICK_LIST_MAX_PEOPLE,
   QUICK_LIST_SAMPLE_FLAG,
@@ -142,30 +143,12 @@ function defaultDraft(): Draft {
   };
 }
 
-const TIME_OK = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** Older drafts (fixed Gündüz/Gece/Ara fields) become a shift list. */
-function migrateOldDraft(old: Record<string, unknown>): Partial<Draft> {
-  const t = (k: string, fb: string) => (typeof old[k] === 'string' && TIME_OK.test(old[k] as string) ? (old[k] as string) : fb);
-  const shifts = defaultQuickShifts(parseNames(String(old.namesRaw ?? '')).length || 8);
-  shifts[0] = { ...shifts[0], start: t('dayStart', '08:00'), end: t('dayEnd', '16:00') };
-  shifts[1] = { ...shifts[1], start: t('nightStart', '16:00'), end: t('nightEnd', '08:00') };
-  if (old.hasMid) shifts.push({ ...newMidShift(shifts)!, start: t('midStart', '10:00'), end: t('midEnd', '18:00') });
-  return {
-    namesRaw: String(old.namesRaw ?? ''),
-    title: typeof old.title === 'string' ? old.title : 'Vardiya Listesi',
-    period: isSchedulePeriod(old.period) ? old.period : 'month',
-    startDate: typeof old.startDate === 'string' ? old.startDate : undefined,
-    manual: (old.manual as QuickManualMap) ?? {},
-    shifts,
-  };
-}
 
 function loadDraft(): Draft {
   try {
-    const raw = localStorage.getItem(QUICK_LIST_DRAFT_KEY);
-    const oldRaw = raw ? null : localStorage.getItem('ov_quick_list_draft_v1');
-    const source: Partial<Draft> | null = raw ? (JSON.parse(raw) as Partial<Draft>) : oldRaw ? migrateOldDraft(JSON.parse(oldRaw)) : null;
+    // This visit only: nothing is restored from localStorage or from an earlier session.
+    const raw = quickStore.get(QUICK_LIST_DRAFT_KEY);
+    const source: Partial<Draft> | null = raw ? (JSON.parse(raw) as Partial<Draft>) : null;
     if (source) {
       const parsed: Draft = { ...defaultDraft(), ...Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined)) };
       if (parsed.result && !Array.isArray(parsed.result.settings?.shifts)) parsed.result = null;
@@ -212,11 +195,8 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
 
   useEffect(() => {
-    try {
-      localStorage.setItem(QUICK_LIST_DRAFT_KEY, JSON.stringify(draft));
-    } catch {
-      // storage full or disabled: the page still works for this visit
-    }
+    // sessionStorage: survives a reload in this tab, gone in a new session.
+    quickStore.set(QUICK_LIST_DRAFT_KEY, JSON.stringify(draft));
   }, [draft]);
 
   // Grow the names box with its content so nothing scrolls sideways.
@@ -1252,6 +1232,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               sohbeti ve fotoğraf paylaşımı ekip alanında.
             </p>
             <p className="text-xs text-slate-500">{exportHint}</p>
+            <p className="text-xs font-medium text-amber-800" data-testid="quick-not-saved-note">
+              Sayfa kapandığında hızlı liste silinir; kalıcı saklamak için ekibe taşıyın.
+            </p>
           </div>
           <button
             type="button"
