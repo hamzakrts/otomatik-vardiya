@@ -205,7 +205,7 @@ export function buildCeteleReport(team: Team, viewer: UserAccount | null | undef
           .map(({ m, code }) => ({
             memberId: m.id,
             name: m.name,
-            shortLabel: getCellDisplayInfo(code, team.rules.shifts).short,
+            shortLabel: getCellDisplayInfo(code, team.rules.shifts, team.rules.shortNames).short,
           }))
       : [];
     return { ...sd, hasSchedule: Boolean(data), workers };
@@ -232,7 +232,7 @@ export function buildCeteleReport(team: Team, viewer: UserAccount | null | undef
               .map((m) => ({
                 memberId: m.id,
                 name: m.name,
-                shortLabel: getCellDisplayInfo(data.codeOf(m.id, Number(dayStr)), team.rules.shifts).short,
+                shortLabel: getCellDisplayInfo(data.codeOf(m.id, Number(dayStr)), team.rules.shifts, team.rules.shortNames).short,
               }))
           : [],
       });

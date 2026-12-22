@@ -27,7 +27,7 @@ import {
   parseMonthKey,
   WEEKDAY_SHORT_TR,
 } from '../utils/calendar';
-import { getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from '../utils/shifts';
+import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from '../utils/shifts';
 
 interface EmployeePortalProps {
   user: UserAccount;
@@ -316,7 +316,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
               {team.rules.shifts.map((s) => (
                 <span key={s.id}>
-                  <strong className="font-mono text-slate-900">{s.code}</strong> {s.name} ({s.hours}s)
+                  <strong className="font-mono text-slate-900">{teamShortName(s.id, team.rules.shifts, team.rules.shortNames) || '(boş hücre)'}</strong> {s.name} ({s.hours}s)
                 </span>
               ))}
               <span>·</span>
@@ -410,7 +410,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                     {calendarDays.map((day) => {
                       const cell = schedule.cells[member.id]?.[day.day];
                       const code = cell?.code ?? '';
-                      const info = getCellDisplayInfo(code, team.rules.shifts);
+                      const info = getCellDisplayInfo(code, team.rules.shifts, team.rules.shortNames);
                       const isNonWork = day.isWeekend || day.isHoliday;
                       const workAreas = team.rules.workAreas ?? [];
                       const isWorkShift =

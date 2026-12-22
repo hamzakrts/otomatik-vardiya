@@ -1,6 +1,6 @@
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
 import { formatMonthLabel } from './calendar';
-import { getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from './shifts';
+import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from './shifts';
 
 function escapeCsvCell(val: string | number): string {
   const s = String(val ?? '');
@@ -66,7 +66,7 @@ export function downloadTeamScheduleCsv(
     const st = statsMap.get(m.id);
     const dayCells = calendarDays.map((d) => {
       const code = schedule.cells[m.id]?.[d.day]?.code ?? '';
-      return getCellDisplayInfo(code, team.rules.shifts).short;
+      return getCellDisplayInfo(code, team.rules.shifts, team.rules.shortNames).short;
     });
     rows.push([
       m.name,
@@ -119,7 +119,7 @@ export function downloadPrintableScheduleHtml(
 
   const workAreas = team.rules.workAreas ?? [];
   const legendItems = [
-    ...team.rules.shifts.map((s) => `<strong>${escapeHtml(s.code)}</strong> ${escapeHtml(s.name)} (${s.hours}s)`),
+    ...team.rules.shifts.map((s) => `<strong>${escapeHtml(teamShortName(s.id, team.rules.shifts, team.rules.shortNames) || '(boş hücre)')}</strong> ${escapeHtml(s.name)} (${s.hours}s)`),
     `<strong>Nİ</strong> Dinlenme`,
     `<strong>Yİ</strong> Yıllık İzin (${team.rules.annualLeaveHoursPerDay}s)`,
     `<strong>B</strong> Boşluk (0s)`,
@@ -151,7 +151,7 @@ export function downloadPrintableScheduleHtml(
         .map((d) => {
           const cell = schedule.cells[m.id]?.[d.day];
           const code = cell?.code ?? '';
-          const info = getCellDisplayInfo(code, team.rules.shifts);
+          const info = getCellDisplayInfo(code, team.rules.shifts, team.rules.shortNames);
           const style = getInlineCellColors(code, team, d.isWeekend || d.isHoliday);
           const isWorkShift =
             Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'R' && code !== 'B';

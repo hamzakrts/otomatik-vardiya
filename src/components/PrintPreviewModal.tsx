@@ -1,7 +1,7 @@
 import React from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
-import { getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from '../utils/shifts';
+import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from '../utils/shifts';
 
 interface PrintPreviewModalProps {
   team: Team;
@@ -108,7 +108,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
               {team.rules.shifts.map((s) => (
                 <span key={s.id}>
-                  <strong className="font-mono text-slate-900">{s.code}</strong> {s.name} ({s.hours}s)
+                  <strong className="font-mono text-slate-900">{teamShortName(s.id, team.rules.shifts, team.rules.shortNames) || '(boş hücre)'}</strong> {s.name} ({s.hours}s)
                 </span>
               ))}
               <span>·</span>
@@ -187,7 +187,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                         {calendarDays.map((d) => {
                           const cell = schedule.cells[m.id]?.[d.day];
                           const code = cell?.code ?? '';
-                          const info = getCellDisplayInfo(code, team.rules.shifts);
+                          const info = getCellDisplayInfo(code, team.rules.shifts, team.rules.shortNames);
                           const isNonWork = d.isWeekend || d.isHoliday;
                           const workAreas = team.rules.workAreas ?? [];
                           const isWorkShift =

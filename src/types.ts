@@ -24,6 +24,8 @@ export interface ShiftDefinition {
   weekdayCount: number;
   holidayCount: number; // Weekends, special days & public holidays
   isNight: boolean; // If true, next day is strictly off (Nİ) and günaşırı spacing applies
+  /** "Sonraki gün için özel durum": 'auto', 'off' (boş gün) or another shift id. Default: night → 'off', others → 'auto' */
+  nextDay?: string;
 }
 
 export interface WorkArea {
@@ -96,6 +98,8 @@ export interface TeamRules {
   workAreas: WorkArea[];
   /** "Vardiya programınız kaç günlük olacak?" (default 1 Ay) */
   periodLength?: 'week' | 'twoWeeks' | 'month' | 'threeMonths';
+  /** Kısa Ad / Etiket per shift id and for 'Nİ' / 'B' (empty string = empty cell). Missing = default code. */
+  shortNames?: Record<string, string>;
 }
 
 export interface ScheduleCell {
@@ -147,6 +151,9 @@ export interface WeekendBalanceReport {
   rows: WeekendBalanceRow[];
   zeroNotes: string[];
   assignmentNotes: string[];
+  /** Spreads of nöbet / mesai / günaşırı counts between people (same report as Hızlı Liste) */
+  balance?: { dutySpread: number; mesaiSpread: number; alternateSpread: number; offViolations: number };
+  people?: { memberId: string; name: string; duty: number; mesai: number; alternate: number; note?: string }[];
 }
 
 /** History-derived balancing input (built from the manager-only tally) */

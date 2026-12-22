@@ -25,7 +25,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {
+import { ScheduleCell,
   AppDatabase,
   DayOverride,
   ManagerView,
@@ -861,6 +861,19 @@ export default function App() {
           [monthKey]: { ...currentMonth, cells: merged },
         },
       };
+    });
+  };
+
+  const handleSetCells = (updates: { memberId: string; day: number; cell: ScheduleCell | null }[]) => {
+    if (!currentTeam || updates.length === 0) return;
+    updateTeam(currentTeam.id, (t) => {
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      const merged = applyApprovedRequestsToCells(t.members, calendarDays, t.requests, t.rules, currentMonth.cells);
+      for (const u of updates) {
+        if (!merged[u.memberId]) merged[u.memberId] = {};
+        merged[u.memberId][u.day] = u.cell ? { ...u.cell } : { code: '', locked: false };
+      }
+      return { ...t, schedules: { ...t.schedules, [monthKey]: { ...currentMonth, cells: merged } } };
     });
   };
 
@@ -1840,6 +1853,7 @@ export default function App() {
                 setWarningsByKey((prev) => ({ ...prev, [warningKey]: [] }))
               }
               onUpdateCell={handleUpdateCell}
+              onSetCells={handleSetCells}
               onUpdateDayOverride={handleUpdateDayOverride}
               onNavigateView={(v) => setManagerView(v)}
             />

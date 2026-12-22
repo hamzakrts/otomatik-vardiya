@@ -29,6 +29,13 @@ export const BalanceReportCard: React.FC<BalanceReportCardProps> = ({ report }) 
           >
             {ok ? 'Hafta sonu dengesi ±1 içinde' : `Hafta sonu farkı ${report.spread} · açık sonraki aya devredildi`}
           </span>
+          {report.balance && (
+            <span className="text-xs text-slate-700" data-testid="team-balance-spread">
+              Fark: nöbet {report.balance.dutySpread} · mesai {report.balance.mesaiSpread} · günaşırı {report.balance.alternateSpread}
+              {report.balance.offViolations > 0 ? ` · boş gün sınırı aşımı ${report.balance.offViolations}` : ''}
+              <span className="text-slate-500"> (müsait günlere göre)</span>
+            </span>
+          )}
           {notes.length > 0 && <span className="text-xs text-slate-600">{notes.length} not</span>}
         </span>
         {open ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
@@ -64,6 +71,32 @@ export const BalanceReportCard: React.FC<BalanceReportCardProps> = ({ report }) 
               </tbody>
             </table>
           </div>
+          {report.people && report.people.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-left" data-testid="team-person-balance">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="py-1 pr-2 font-medium">Kişi</th>
+                    <th className="py-1 px-2 font-medium text-right">Nöbet</th>
+                    <th className="py-1 px-2 font-medium text-right">Mesai</th>
+                    <th className="py-1 px-2 font-medium text-right">Günaşırı</th>
+                    <th className="py-1 pl-2 font-medium">Not</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono tabular-nums text-slate-800">
+                  {report.people.map((r) => (
+                    <tr key={r.memberId} className={`border-t border-black/5 ${r.note ? 'bg-amber-100/60' : ''}`}>
+                      <td className="py-1 pr-2 font-sans">{r.name}</td>
+                      <td className="py-1 px-2 text-right">{r.duty}</td>
+                      <td className="py-1 px-2 text-right">{r.mesai}</td>
+                      <td className="py-1 px-2 text-right">{r.alternate}</td>
+                      <td className="py-1 pl-2 font-sans text-amber-900">{r.note ? `Dengesiz: ${r.note}` : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {notes.length > 0 && (
             <ul className="list-disc pl-4 space-y-0.5 text-amber-900">
               {notes.map((n, i) => (

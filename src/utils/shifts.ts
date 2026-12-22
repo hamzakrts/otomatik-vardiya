@@ -266,7 +266,37 @@ export function generateTeamCode(existingTeams: Team[]): string {
 }
 
 /** Returns human-readable Turkish description of a cell code */
+/** Default Kısa Ad of a team cell code (shift code, Nİ, B …). */
+export function defaultTeamShortName(code: string, shifts: ShiftDefinition[]): string {
+  const sh = shifts.find((x) => x.id === code);
+  return sh ? sh.code : code;
+}
+
+/** Kısa Ad / Etiket shown in the grid and outputs; '' leaves the cell empty (colour and tooltip stay). */
+export function teamShortName(code: string, shifts: ShiftDefinition[], shortNames?: Record<string, string>): string {
+  if (!code) return '';
+  if (code === 'Yİ' || code === 'R') return code;
+  const v = shortNames?.[code];
+  return typeof v === 'string' ? v : defaultTeamShortName(code, shifts);
+}
+
+/** "Saat Kodu (8/16/24/Boş)": every shift shows its hours, Nİ and B stay empty. */
+export function teamHourCodeShortNames(shifts: ShiftDefinition[]): Record<string, string> {
+  const out: Record<string, string> = { 'Nİ': '', B: '' };
+  for (const s of shifts) out[s.id] = String(Math.round(s.hours * 10) / 10).replace('.', ',');
+  return out;
+}
+
 export function getCellDisplayInfo(
+  code: string,
+  shifts: ShiftDefinition[],
+  shortNames?: Record<string, string>
+): { short: string; label: string; toneClass: string } {
+  const info = baseCellDisplayInfo(code, shifts);
+  return code ? { ...info, short: teamShortName(code, shifts, shortNames) } : info;
+}
+
+function baseCellDisplayInfo(
   code: string,
   shifts: ShiftDefinition[]
 ): { short: string; label: string; toneClass: string } {

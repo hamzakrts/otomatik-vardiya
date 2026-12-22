@@ -375,8 +375,9 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
     notes,
     warnings: [...warnings, ...offWarn],
     balance: {
-      dutySpread: spreadOf(idx.map((p) => mix.duty[p])),
-      mesaiSpread: spreadOf(idx.map((p) => mix.mesai[p])),
+      // fark by available days: someone on leave for a week is not "1 behind"
+      dutySpread: idx.length > 1 ? Math.round(spreadOf(dutyDev)) : 0,
+      mesaiSpread: idx.length > 1 ? Math.round(spreadOf(mesaiDev)) : 0,
       alternateSpread: spreadOf(alt),
       offViolations: offWarn.length,
     } as QuickBalance,
@@ -591,15 +592,37 @@ export function buildBlankCells(names: string[], dates: string[], manual: QuickM
 
 const MAX_CHAIN = 4;
 
-export function generateQuickList(settings: QuickSettings, manual: QuickManualMap): QuickListResult {
+/**
+ * Optional inputs used when a team schedule runs through the same engine:
+ * the team's own calendar (holidays, admin leave, per-day counts), who may
+ * take which shift on which day, and weekend balance carried from earlier months.
+ */
+export interface QuickEngineHooks {
+  /** Day info per date (replaces the built-in Turkish calendar) */
+  days?: QuickDayInfo[];
+  /** Hours per shift id (replaces the start/end calculation) */
+  hours?: Record<string, number>;
+  /** People needed on day index d for a shift (replaces count / weekendCount) */
+  need?: (d: number, shiftId: string) => number;
+  /** False when person p may not take the shift on day d (exempt, not on the day's list…) */
+  allowed?: (p: number, d: number, shiftId: string) => boolean;
+  /** Added to each person's weekend share (carried from earlier months) */
+  weekendCarry?: number[];
+  /** Extra cost when choosing who takes a shift (lower = preferred) */
+  extraScore?: (p: number, d: number, shiftId: string, codeAt: (p: number, d: number) => QuickCode) => number;
+}
+
+export function generateQuickList(settings: QuickSettings, manual: QuickManualMap, hooks: QuickEngineHooks = {}): QuickListResult {
   const names = settings.names;
   const n = names.length;
   const shifts = settings.shifts;
   const byId = new Map(shifts.map((s) => [s.id, s]));
   const dates = listDates(settings.startDate, settings.endDate);
-  const days = dates.map(dayInfo);
+  const days = hooks.days ?? dates.map(dayInfo);
   const D = dates.length;
-  const hours: Record<string, number> = Object.fromEntries(shifts.map((s) => [s.id, shiftHoursOf(s)]));
+  const hours: Record<string, number> = Object.fromEntries(shifts.map((s) => [s.id, hooks.hours?.[s.id] ?? shiftHoursOf(s)]));
+  const needOf = (d: number, sh: QuickShift) => (hooks.need ? hooks.need(d, sh.id) : shiftNeed(sh, days[d].weekendLike));
+  const allowedAt = (p: number, d: number, c: QuickCode) => (hooks.allowed ? hooks.allowed(p, d, c) : true);
   const isWork = (c: QuickCode) => byId.has(c);
   const hoursOf = (c: QuickCode) => hours[c] ?? 0;
   const label = (c: QuickCode) => byId.get(c)?.label ?? codeLabel(shifts, c);
@@ -683,9 +706,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const wkAvail = names.map((_, p) =>
     days.reduce((acc, day, d) => acc + (day.weekendLike && !['Yİ', 'R', 'NOT', 'B'].includes(code(p, d)) ? 1 : 0), 0)
   );
-  const wkSlots = days.reduce((acc, day) => acc + (day.weekendLike ? shifts.reduce((a, s) => a + shiftNeed(s, true), 0) : 0), 0);
+  const wkSlots = days.reduce((acc, day, d) => acc + (day.weekendLike ? shifts.reduce((a, s) => a + needOf(d, s), 0) : 0), 0);
   const sumAvail = wkAvail.reduce((a, b) => a + b, 0);
-  const wkTarget = wkAvail.map((a) => (sumAvail > 0 ? (wkSlots * a) / sumAvail : 0));
+  const wkTarget = wkAvail.map((a, p) => (sumAvail > 0 ? (wkSlots * a) / sumAvail : 0) + (a > 0 ? hooks.weekendCarry?.[p] ?? 0 : 0));
 
   const isDutyAt = (p: number, d: number) => d >= 0 && d < D && isDutyShift(byId.get(cells[p][d].code));
   /** Length of the every-other-day nöbet run if p took a nöbet on day d. */
@@ -700,6 +723,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const canTake = (p: number, d: number, c: QuickCode, depth = 0): boolean => {
     const cur = cells[p][d];
     if (cur.code !== '' || cur.manual) return false;
+    if (!allowedAt(p, d, c)) return false;
     if (Number.isFinite(limitAlt) && isDutyShift(byId.get(c)) && alternateRun(p, d) > limitAlt) return false;
     const rule = byId.get(c)?.nextDay ?? 'auto';
     const t = d + 1;
@@ -775,6 +799,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     }
     // Someone at the free-day limit should work today.
     if (Number.isFinite(limitOff) && offBefore(p, d) >= limitOff) s -= 3000;
+    if (hooks.extraScore) s += hooks.extraScore(p, d, c, code);
     return s + ((p + d) % n) * 0.01;
   };
 
@@ -787,7 +812,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   );
   for (let d = 0; d < D; d++) {
     for (const sh of fillOrder) {
-      const need = shiftNeed(sh, days[d].weekendLike);
+      const need = needOf(d, sh);
       let have = cells.reduce((acc, row) => acc + (row[d].code === sh.id ? 1 : 0), 0);
       while (have < need) {
         const pool = names.map((_, p) => p).filter((p) => canTake(p, d, sh.id));
@@ -884,10 +909,13 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     const tM = totalMesai();
     let dMin = Infinity, dMax = -Infinity, mMin = Infinity, mMax = -Infinity, aMin = Infinity, aMax = -Infinity;
     let rMin = Infinity, rMax = -Infinity, wkDev = 0, sumAlt = 0, sumClose = 0, sumOff = 0, otSum = 0;
+    let sqD = 0, sqM = 0;
     for (const p of active) {
       const x = st[p];
       const dd = x.duty - (tD * availDays[p]) / sumAvailDays;
       const md = x.mesai - (tM * availDays[p]) / sumAvailDays;
+      sqD += dd * dd;
+      sqM += md * md;
       dMin = Math.min(dMin, dd); dMax = Math.max(dMax, dd);
       mMin = Math.min(mMin, md); mMax = Math.max(mMax, md);
       aMin = Math.min(aMin, x.alt); aMax = Math.max(aMax, x.alt);
@@ -897,6 +925,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       sumAlt += x.alt; sumClose += x.close; sumOff += x.off;
       otSum += worked[p] - required[p];
     }
+    const altMean = sumAlt / active.length;
+    let sqA = 0;
+    for (const p of active) sqA += (st[p].alt - altMean) ** 2;
     const otMean = otSum / active.length;
     let otDev = 0;
     for (const p of active) otDev += Math.abs(worked[p] - required[p] - otMean);
@@ -907,6 +938,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       900 * ex(aMax - aMin) + 150 * (aMax - aMin) +
       500 * ex(mMax - mMin) + 100 * (mMax - mMin) +
       (rMax > rMin ? 200 * (rMax - rMin) : 0) +
+      200 * sqD + 120 * sqM + 120 * sqA +
       60 * sumAlt + 8 * sumClose +
       (Number.isFinite(limitOff) ? 1500 * sumOff : 0) +
       12 * otDev

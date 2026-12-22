@@ -6,7 +6,7 @@
  */
 import type { BalanceHistory, CalendarDay, MonthSchedule, ScheduleCell, Team } from '../types';
 import { addDaysToDateStr, buildMonthCalendar, expandDateRange, getNextMonthKey } from './calendar';
-import { AutoGenerateResult, generateFairSchedule, isShiftNight } from './scheduler';
+import { AutoGenerateResult, generateFairSchedule, isShiftNight, teamNextDay } from './scheduler';
 import { periodRange, SchedulePeriod } from './periods';
 
 const monthKeyOf = (dateStr: string) => dateStr.slice(0, 7);
@@ -33,6 +33,20 @@ export interface RangeGenerateResult extends AutoGenerateResult {
   end: string;
   /** Names that got a day-1 nöbet izni from the previous period */
   carriedNames: string[];
+}
+
+/** Each member's shift on `dateStr` (manager's working copy), for next-day rules across periods. */
+export function lastDayCodes(team: Team, dateStr: string): Record<string, string> {
+  const sched = team.schedules[monthKeyOf(dateStr)];
+  const out: Record<string, string> = {};
+  if (!sched) return out;
+  const d = dayNum(dateStr);
+  const ids = new Set(team.rules.shifts.map((s) => s.id));
+  for (const m of team.members) {
+    const c = sched.cells[m.id]?.[d]?.code ?? '';
+    if (ids.has(c)) out[m.id] = c;
+  }
+  return out;
 }
 
 /** Generates `start..end` (inclusive) for the team; other days keep their cells. */
@@ -69,7 +83,9 @@ export function generateTeamRange(
     if (list && list.length > 0) virtual.dayAssignments![i + 1] = list;
   });
 
-  const carryNightIds = nightWorkersOn(team, addDaysToDateStr(start, -1));
+  const prevDay = addDaysToDateStr(start, -1);
+  const carryNightIds = nightWorkersOn(team, prevDay);
+  const prevLast = lastDayCodes(team, prevDay);
   const res = generateFairSchedule(
     team.members,
     calendarDays,
@@ -77,7 +93,7 @@ export function generateTeamRange(
     team.rules,
     virtual,
     historyFor(monthKeyOf(start)),
-    { carryNightIds }
+    { carryNightIds, prevLast }
   );
 
   // Write back into the months.
@@ -97,7 +113,8 @@ export function generateTeamRange(
     schedules[mk] = { ...prev, cells, generatedAt: now, balanceReport: res.balanceReport };
   }
 
-  const carriedNames = team.members.filter((m) => carryNightIds.includes(m.id) && m.active).map((m) => m.name);
+  const ruleIds = new Set(team.rules.shifts.filter((s) => teamNextDay(s, team.rules.shifts) !== 'auto').map((s) => s.id));
+  const carriedNames = team.members.filter((m) => m.active && ruleIds.has(prevLast[m.id] ?? '')).map((m) => m.name);
   return { ...res, team: { ...team, schedules }, start, end, carriedNames };
 }
 

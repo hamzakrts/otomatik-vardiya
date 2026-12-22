@@ -1,7 +1,10 @@
 import React from 'react';
 import { ShiftDefinition, TeamRules } from '../types';
 import { PERIOD_OPTIONS, PERIOD_QUESTION } from '../utils/periods';
-import { calcHoursBetween, deriveShiftCode, syncShiftsForCount, syncWorkAreasForCount } from '../utils/shifts';
+import { calcHoursBetween, deriveShiftCode, syncShiftsForCount, syncWorkAreasForCount, teamHourCodeShortNames, teamShortName } from '../utils/shifts';
+import { teamNextDay } from '../utils/scheduler';
+
+const SHORT_MAX = 6;
 
 interface ShiftRulesEditorProps {
   rules: TeamRules;
@@ -41,7 +44,19 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
     onChange({ ...rules, shifts: nextShifts });
   };
 
-  const hasNightShift = rules.shifts.some((s) => s.isNight);
+  const hasNightShift = rules.shifts.some((s) => s.isNight || teamNextDay(s, rules.shifts) === 'off');
+  const setShortName = (code: string, value: string) =>
+    onChange({ ...rules, shortNames: { ...(rules.shortNames ?? {}), [code]: value.replace(/\s+/g, ' ').slice(0, SHORT_MAX) } });
+  const shortFieldCls =
+    'w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600';
+  const duplicateShorts = (() => {
+    const seen = new Map<string, number>();
+    for (const code of [...rules.shifts.map((x) => x.id), 'Nİ', 'B', 'Yİ', 'R']) {
+      const t = teamShortName(code, rules.shifts, rules.shortNames).trim();
+      if (t) seen.set(t, (seen.get(t) ?? 0) + 1);
+    }
+    return [...seen.entries()].filter(([, n]) => n > 1).map(([t]) => `“${t}”`);
+  })();
   const workAreaCount = rules.workAreaCount ?? 1;
   const workAreas = rules.workAreas ?? [];
 
@@ -236,6 +251,39 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
                   />
                 </div>
 
+                <label className="sm:col-span-7 block min-w-0">
+                  <span className="text-[11px] font-medium text-slate-500 block mb-1">Sonraki gün için özel durum var mı?</span>
+                  <select
+                    value={teamNextDay(shift, rules.shifts)}
+                    onChange={(e) => updateShift(shift.id, { nextDay: e.target.value }, idx)}
+                    data-next-day={shift.id}
+                    aria-label={`${shift.name} sonrası sonraki gün`}
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                  >
+                    <option value="auto">Yok (otomatik)</option>
+                    <option value="off">Boş Gün (nöbet izni / çıkışı)</option>
+                    {rules.shifts
+                      .filter((o) => o.id !== shift.id)
+                      .map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name} ({o.startTime}–{o.endTime})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="sm:col-span-5 block min-w-0">
+                  <span className="text-[11px] font-medium text-slate-500 block mb-1">Kısa Ad / Etiket</span>
+                  <input
+                    value={teamShortName(shift.id, rules.shifts, rules.shortNames)}
+                    onChange={(e) => setShortName(shift.id, e.target.value)}
+                    maxLength={SHORT_MAX}
+                    placeholder="Boş bırakılabilir"
+                    data-short={shift.id}
+                    aria-label={`${shift.name} kısa adı`}
+                    className={shortFieldCls}
+                  />
+                </label>
+
                 {idx >= 3 && (
                   <label className="sm:col-span-12 flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-1">
                     <input
@@ -252,6 +300,55 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
           })}
         </div>
       </div>
+
+      <fieldset className="min-w-0 rounded-lg border border-slate-200 p-3 space-y-2.5" data-testid="team-short-names">
+        <legend className="px-1 text-xs font-semibold text-slate-800">Kısa Ad / Etiket</legend>
+        <p className="text-[11px] text-slate-500">
+          Çizelgede, çalışan ekranında ve çıktılarda (Yazdır, PDF, Excel/CSV) görünecek kısa adlar. Boş bırakılan kısa ad hücrede boş
+          görünür; renk ve üzerine gelince çıkan açıklama türünü gösterir. Kurallar, çetele ve hesaplar kısa addan etkilenmez.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onChange({ ...rules, shortNames: teamHourCodeShortNames(rules.shifts) })}
+            data-testid="team-short-template-hours"
+            className="px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg"
+          >
+            Saat Kodu (8/16/24/Boş)
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...rules, shortNames: {} })}
+            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:border-teal-400 rounded-lg"
+          >
+            Varsayılan (G/N/A, Nİ, B)
+          </button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {[
+            { code: 'Nİ', label: 'Nöbet İzni / Çıkışı (vardiya sonrası boş gün)' },
+            { code: 'B', label: 'Boş (çalışmasın)' },
+          ].map(({ code, label }) => (
+            <label key={code} className="block min-w-0">
+              <span className="text-[11px] font-medium text-slate-500 block mb-1">{label}</span>
+              <input
+                value={teamShortName(code, rules.shifts, rules.shortNames)}
+                onChange={(e) => setShortName(code, e.target.value)}
+                maxLength={SHORT_MAX}
+                placeholder="Boş bırakılabilir"
+                data-short={code}
+                aria-label={`${label} kısa adı`}
+                className={shortFieldCls}
+              />
+            </label>
+          ))}
+        </div>
+        {duplicateShorts.length > 0 && (
+          <p className="text-[11px] text-amber-800">
+            Aynı kısa ad birden fazla türde kullanılıyor: {duplicateShorts.join(', ')}. Çıktıda bu türler birbirinden ayırt edilemez.
+          </p>
+        )}
+      </fieldset>
 
       {/* Night Spacing, Leave Buffers, 5-Day Weekend & 16h Cap */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200">
