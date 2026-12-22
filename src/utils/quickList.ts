@@ -269,10 +269,42 @@ export function codeColor(shifts: QuickShift[], c: QuickCode): { bg: string; fg:
   return MID_COLORS[i % MID_COLORS.length];
 }
 
-export function cellText(c: QuickCell): string {
+/**
+ * Kısa ad / etiket shown in cells and exports, by code (shift id, 'Nİ', 'B').
+ * A missing key means the default (shift id, "Nİ", "Boş"); an empty string shows an
+ * empty cell (its colour and tooltip still tell the type).
+ */
+export type QuickShortNames = Record<string, string>;
+
+/** Codes whose kısa ad can be changed besides the shifts. */
+export const SHORTABLE_SPECIALS: { code: 'Nİ' | 'B'; label: string }[] = [
+  { code: 'Nİ', label: 'Nöbet İzni / Çıkışı (vardiya sonrası boş gün)' },
+  { code: 'B', label: 'Boş (çalışmasın)' },
+];
+export const SHORT_NAME_MAX = 6;
+
+export function defaultShortName(code: QuickCode): string {
+  if (code === '') return '';
+  if (isSpecial(code)) return SPECIAL_SHORT[code as Exclude<QuickSpecial, ''>];
+  return code;
+}
+
+export function shortNameOf(code: QuickCode, short?: QuickShortNames): string {
+  if (short && Object.prototype.hasOwnProperty.call(short, code)) return short[code];
+  return defaultShortName(code);
+}
+
+/** "Saat Kodu (8/16/24/Boş)": each shift shows its hours, free days stay empty. */
+export function hourCodeShortNames(shifts: QuickShift[]): QuickShortNames {
+  const out: QuickShortNames = { 'Nİ': '', B: '' };
+  for (const s of shifts) out[s.id] = String(shiftHoursOf(s));
+  return out;
+}
+
+export function cellText(c: QuickCell, short?: QuickShortNames): string {
   if (c.code === 'NOT') return c.note || 'Not';
-  if (isSpecial(c.code)) return c.code === '' ? '' : SPECIAL_SHORT[c.code as Exclude<QuickSpecial, ''>];
-  return c.code;
+  if (c.code === 'Yİ' || c.code === 'R') return defaultShortName(c.code);
+  return shortNameOf(c.code, short);
 }
 
 /* ------------------------------------------------------------------ */
@@ -812,9 +844,9 @@ export function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] 
 }
 
 /** Tab-separated text: pastes straight into Excel, Google Sheets or a message. */
-export function quickListToTsv(r: QuickListResult): string {
+export function quickListToTsv(r: QuickListResult, short?: QuickShortNames): string {
   const header = ['Ad Soyad', ...r.dates.map((d) => `${formatQuickDate(d)} ${weekdayShort(d)}`), ...summaryHead(r)];
-  const rows = r.settings.names.map((name, p) => [name, ...r.cells[p].map(cellText), ...summaryValues(r, r.summary[p])]);
+  const rows = r.settings.names.map((name, p) => [name, ...r.cells[p].map((c) => cellText(c, short)), ...summaryValues(r, r.summary[p])]);
   return [header, ...rows].map((row) => row.join('\t')).join('\n');
 }
 
@@ -823,8 +855,8 @@ function csvCell(v: string): string {
 }
 
 /** Semicolon CSV with BOM so Turkish Excel opens it with correct characters and columns. */
-export function quickListToCsvBlob(r: QuickListResult): Blob {
-  const lines = quickListToTsv(r)
+export function quickListToCsvBlob(r: QuickListResult, short?: QuickShortNames): Blob {
+  const lines = quickListToTsv(r, short)
     .split('\n')
     .map((line) => line.split('\t').map(csvCell).join(';'));
   return new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -834,23 +866,28 @@ function esc(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function shiftLegendFor(shifts: QuickShift[]): string {
+export function shiftLegendFor(shifts: QuickShift[], short?: QuickShortNames): string {
+  const tag = (code: string) => {
+    const t = shortNameOf(code, short);
+    return t === '' ? '(boş hücre)' : t;
+  };
   const parts = shifts.map((s) => {
     const rule = s.nextDay === 'auto' ? '' : `, ertesi gün ${s.nextDay === 'off' ? 'boş' : byLabel(shifts, s.nextDay)}`;
     const wk = typeof s.weekendCount === 'number' && s.weekendCount !== s.count ? `, hafta sonu ${s.weekendCount} kişi` : '';
-    return `${s.id} = ${s.label} ${shiftTimeText(s)} (${shiftHoursOf(s)} sa, ${s.count} kişi${wk}${rule})`;
+    return `${tag(s.id)} = ${s.label} ${shiftTimeText(s)} (${shiftHoursOf(s)} sa, ${s.count} kişi${wk}${rule})`;
   });
-  parts.push('Nİ = Vardiya sonrası boş gün');
+  parts.push(`${tag('Nİ')} = Vardiya sonrası boş gün (nöbet izni)`);
+  parts.push(`${tag('B')} = Boş (çalışmasın)`);
   return parts.join(' · ');
 }
 const byLabel = (shifts: QuickShift[], id: string) => shifts.find((s) => s.id === id)?.label ?? id;
 
-export function shiftLegend(r: QuickListResult): string {
-  return shiftLegendFor(r.settings.shifts);
+export function shiftLegend(r: QuickListResult, short?: QuickShortNames): string {
+  return shiftLegendFor(r.settings.shifts, short);
 }
 
 /** Standalone printable page (landscape A4); the browser's print dialog can save it as PDF. */
-export function quickListToPrintableHtml(r: QuickListResult, title: string): string {
+export function quickListToPrintableHtml(r: QuickListResult, title: string, short?: QuickShortNames): string {
   const shifts = r.settings.shifts;
   const head = r.dates
     .map((d, i) => `<th class="${r.days[i].weekendLike ? 'wk' : ''}">${esc(formatQuickDate(d))}<br><span>${esc(weekdayShort(d))}</span></th>`)
@@ -861,7 +898,7 @@ export function quickListToPrintableHtml(r: QuickListResult, title: string): str
       const cells = r.cells[p]
         .map((c) => {
           const col = codeColor(shifts, c.code);
-          return `<td style="background:${col.bg};color:${col.fg}">${esc(cellText(c))}</td>`;
+          return `<td style="background:${col.bg};color:${col.fg}" title="${esc(codeLabel(shifts, c.code))}">${esc(cellText(c, short))}</td>`;
         })
         .join('');
       const sums = summaryValues(r, r.summary[p]).map((v) => `<td class="sum">${esc(v)}</td>`).join('');
@@ -881,7 +918,7 @@ th.name{text-align:left;white-space:nowrap;background:#fff}.sum{font-weight:600;
 </style></head><body>
 <h1>${esc(title)}</h1><p>${esc(fmt(r.dates[0]))} – ${esc(fmt(r.dates[r.dates.length - 1]))} · ${r.settings.names.length} kişi · Zorunlu saat: hafta içi günler × ${QUICK_DAILY_HOURS} saat (resmî tatil düşülür, izin ve rapor günleri sayılmaz)</p>
 <table><thead><tr><th class="name">Ad Soyad</th>${head}${sumHead}</tr></thead><tbody>${body}</tbody></table>
-<div class="legend">${esc(shiftLegend(r))}</div>
+<div class="legend">${esc(shiftLegend(r, short))}</div>
 <script>window.addEventListener('load',function(){setTimeout(function(){window.print()},150)})</script>
 </body></html>`;
 }

@@ -799,7 +799,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   İzin, rapor ve not günleri kişinin zorunlu saatinden düşülür. Hafta sonu nöbetleri müsait günlere göre en fazla bir gün farkla dağıtılır; fazla çalışma sütunu her kişinin çalıştığı saatle zorunlu saati arasındaki farkı gösterir.
                 </p>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Çizelgenin üstündeki damga çubuğundan İzin, Rapor, Boş ya da bir vardiya seçtiğinizde hücrelere tek dokunuşla uygulanır. Bilgisayarda fareyle sürükleyerek ya da Shift+Tık ile bir aralık seçip damgaya basabilirsiniz; telefonda “Çoklu Seç” düğmesini açıp hücrelere dokunarak seçim yapın. “Satırı Kopyala” ve “Satıra Yapıştır” bir kişinin satırını diğerine aktarır, “Geri Al” (Ctrl+Z) son işlemi geri döndürür.
+                  Çizelgenin üstündeki damga çubuğundan İzin, Rapor, Boş ya da bir vardiya seçtiğinizde hücrelere tek dokunuşla uygulanır. Bilgisayarda fareyle sürükleyerek ya da Shift+Tık ile bir aralık seçip damgaya basabilirsiniz; telefonda “Çoklu Seç” düğmesini açıp hücrelere dokunarak seçim yapın. “Satırı Kopyala” ve “Satıra Yapıştır” bir kişinin satırını diğerine aktarır, “Geri Al” (Ctrl+Z) son işlemi geri döndürür. Her vardiyanın, nöbet izninin ve boş günün “Kısa Ad / Etiket” alanını değiştirebilir ya da boş bırakabilirsiniz; “Saat Kodu (8/16/24/Boş)” şablonu vardiyaları saatleriyle gösterir. Kısa adlar yalnızca görünümü ve çıktıları değiştirir, kurallar ve hesaplar aynı kalır.
                 </p>
               </section>
 

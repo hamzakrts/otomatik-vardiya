@@ -31,6 +31,11 @@ import {
   formatQuickDate,
   formatSigned,
   generateQuickList,
+  hourCodeShortNames,
+  QuickShortNames,
+  SHORT_NAME_MAX,
+  SHORTABLE_SPECIALS,
+  shortNameOf,
   lastDayFromHistory,
   lastDayShifts,
   listDates,
@@ -93,6 +98,8 @@ interface Draft {
   prevLastFromHistory: boolean;
   /** "En fazla kaç gün arka arkaya günaşırı nöbet tutulacak?" — null = Sınırsız */
   maxAlternate: number | null;
+  /** Kısa ad / etiket per code (display and exports only; rules use the shift id) */
+  shortNames: QuickShortNames;
   title: string;
   manual: QuickManualMap;
   matrixShown: boolean;
@@ -118,6 +125,7 @@ function defaultDraft(): Draft {
     prevLast: {},
     prevLastFromHistory: false,
     maxAlternate: null,
+    shortNames: {},
     title: 'Vardiya Listesi',
     manual: {},
     matrixShown: false,
@@ -155,6 +163,7 @@ function loadDraft(): Draft {
       if (!isSchedulePeriod(parsed.period)) parsed.period = 'month';
       if (!Array.isArray(parsed.shifts) || parsed.shifts.length === 0) parsed.shifts = defaultQuickShifts();
       if (!parsed.prevLast || typeof parsed.prevLast !== 'object') parsed.prevLast = {};
+      if (!parsed.shortNames || typeof parsed.shortNames !== 'object') parsed.shortNames = {};
       if (typeof parsed.maxAlternate !== 'number' || !(parsed.maxAlternate >= 1)) parsed.maxAlternate = null;
       const fixed = periodFromStart(parsed.period, parsed.startDate || currentMonthRange().start);
       parsed.startDate = fixed.start;
@@ -283,6 +292,12 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       return mid ? { ...prev, shifts: [...prev.shifts, mid] } : prev;
     });
 
+  const setShortName = (code: string, value: string) =>
+    setDraft((prev) => ({ ...prev, shortNames: { ...prev.shortNames, [code]: value.replace(/\s+/g, ' ').slice(0, SHORT_NAME_MAX) } }));
+
+  const applyShortTemplate = (kind: 'default' | 'hours') =>
+    setDraft((prev) => ({ ...prev, shortNames: kind === 'hours' ? hourCodeShortNames(prev.shifts) : {} }));
+
   const deleteMid = (id: string) =>
     setDraft((prev) => {
       const manual: QuickManualMap = {};
@@ -290,7 +305,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
         manual[n] = Object.fromEntries(Object.entries(m).filter(([, c]) => c.code !== id));
       }
       const prevLast = Object.fromEntries(Object.entries(prev.prevLast).filter(([, v]) => v !== id));
-      return { ...prev, shifts: removeShift(prev.shifts, id), manual, prevLast };
+      const shortNames = { ...prev.shortNames };
+      delete shortNames[id];
+      return { ...prev, shifts: removeShift(prev.shifts, id), manual, prevLast, shortNames };
     });
 
   /* ---------------- actions ---------------- */
@@ -339,6 +356,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       endDate: r.end,
       shifts,
       title: 'Örnek Vardiya Listesi',
+      shortNames: {},
       manual,
       matrixShown: true,
       result: res,
@@ -596,11 +614,19 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
     (a, n) => a + Object.keys(draft.manual[n] ?? {}).filter((d) => dateSet.has(d)).length,
     0
   );
+  const duplicateShorts = (() => {
+    const seen = new Map<string, number>();
+    for (const code of [...draft.shifts.map((x) => x.id), 'Nİ', 'B', 'Yİ', 'R']) {
+      const t = shortNameOf(code, draft.shortNames).trim();
+      if (t) seen.set(t, (seen.get(t) ?? 0) + 1);
+    }
+    return [...seen.entries()].filter(([, n]) => n > 1).map(([t]) => `“${t}”`);
+  })();
   const dailyTotal = draft.shifts.reduce((a, s) => a + (Number.isFinite(s.count) ? s.count : 0), 0);
 
   const handleCopy = async () => {
     if (!result) return;
-    const text = quickListToTsv(result);
+    const text = quickListToTsv(result, draft.shortNames);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -626,7 +652,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const handleDownload = () => {
     if (!result) return;
-    const url = URL.createObjectURL(quickListToCsvBlob(result));
+    const url = URL.createObjectURL(quickListToCsvBlob(result, draft.shortNames));
     const a = document.createElement('a');
     a.href = url;
     a.download = `${fileStem()}.csv`;
@@ -638,7 +664,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const handlePrint = () => {
     if (!result) return;
-    const html = quickListToPrintableHtml(result, draft.title.trim() || 'Vardiya Listesi');
+    const html = quickListToPrintableHtml(result, draft.title.trim() || 'Vardiya Listesi', draft.shortNames);
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     const win = window.open(url, '_blank');
     if (!win) {
@@ -870,6 +896,18 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                     ))}
                   </select>
                 </label>
+                <label className="block min-w-0 sm:max-w-[14rem]">
+                  <span className={labelCls}>Kısa Ad / Etiket</span>
+                  <input
+                    value={shortNameOf(s.id, draft.shortNames)}
+                    onChange={(e) => setShortName(s.id, e.target.value)}
+                    maxLength={SHORT_NAME_MAX}
+                    placeholder="Boş bırakılabilir"
+                    className={`${fieldCls} font-mono`}
+                    aria-label={`${s.label} kısa adı`}
+                    data-short={s.id}
+                  />
+                </label>
               </div>
             ))}
           </div>
@@ -881,6 +919,54 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
           >
             <Plus className="w-4 h-4" /> Ara Vardiya Ekle
           </button>
+        </fieldset>
+
+        <fieldset className="min-w-0 rounded-lg border border-slate-200 p-3 space-y-2.5" data-testid="quick-short-names">
+          <legend className="px-1 text-sm font-medium text-slate-800">Kısa Ad / Etiket</legend>
+          <p className="text-xs text-slate-500">
+            Çizelgede ve çıktılarda (Kopyala, Yazdır, PDF, CSV) görünecek kısa adlar. Vardiya kısa adları yukarıdaki kartlarda
+            değiştirilir. Boş bırakılan kısa ad hücrede boş görünür; renk ve üzerine gelince çıkan açıklama türünü gösterir. Kurallar ve
+            hesaplar kısa addan etkilenmez.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => applyShortTemplate('hours')}
+              data-testid="short-template-hours"
+              className="px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg"
+            >
+              Saat Kodu (8/16/24/Boş)
+            </button>
+            <button
+              type="button"
+              onClick={() => applyShortTemplate('default')}
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:border-teal-400 rounded-lg"
+            >
+              Varsayılan (G/N/A, Nİ, Boş)
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {SHORTABLE_SPECIALS.map(({ code, label }) => (
+              <label key={code} className="min-w-0">
+                <span className={labelCls}>{label}</span>
+                <input
+                  value={shortNameOf(code, draft.shortNames)}
+                  onChange={(e) => setShortName(code, e.target.value)}
+                  maxLength={SHORT_NAME_MAX}
+                  placeholder="Boş bırakılabilir"
+                  className={`${fieldCls} font-mono`}
+                  aria-label={`${label} kısa adı`}
+                  data-short={code}
+                />
+              </label>
+            ))}
+          </div>
+          {duplicateShorts.length > 0 && (
+            <p className="text-xs text-amber-800 flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              Aynı kısa ad birden fazla türde kullanılıyor: {duplicateShorts.join(', ')}. Çıktıda bu türler birbirinden ayırt edilemez.
+            </p>
+          )}
         </fieldset>
 
         <label className="block sm:max-w-md">
@@ -1201,7 +1287,11 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                               }`}
                               style={isSel ? { background: '#e0e7ff', color: '#1e1b4b' } : cell.code ? { background: col.bg, color: col.fg } : undefined}
                             >
-                              {cellText(cell) || <span className="text-slate-300">·</span>}
+                              {cell.code ? (
+                                cellText(cell, draft.shortNames) || <span className="sr-only">{codeLabel(draft.shifts, cell.code)}</span>
+                              ) : (
+                                <span className="text-slate-300">·</span>
+                              )}
                               {isManual && <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-slate-900/60" aria-hidden />}
                             </button>
                           </td>
@@ -1239,7 +1329,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
           <div className="px-4 sm:px-6 py-3 border-t border-slate-100 text-[11px] text-slate-600 space-y-1">
             <p>
-              {shiftLegendFor(result ? result.settings.shifts : draft.shifts)}
+              {shiftLegendFor(result ? result.settings.shifts : draft.shifts, draft.shortNames)}
               {' · '}Noktalı hücreler elle girildi, eğik yazılanlar sonraki gün kuralından geldi.
             </p>
             <p>
