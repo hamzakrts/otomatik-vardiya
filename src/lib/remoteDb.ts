@@ -364,10 +364,23 @@ export async function fetchTeamMessages(teamId: string, limit = 100): Promise<Te
   return ((data ?? []) as TeamMessage[]).reverse();
 }
 
-export async function sendTeamMessage(teamId: string, sender: UserAccount, body: string): Promise<TeamMessage> {
+/** Saves a message for the active team; team_code (required by the table) is the team's join code. */
+export async function sendTeamMessage(
+  team: Pick<Team, 'id' | 'code'>,
+  sender: UserAccount,
+  body: string
+): Promise<TeamMessage> {
+  const teamCode = normalizeTeamCode(team.code);
+  if (!teamCode) throw new Error('Mesaj gönderilemedi: aktif ekibin oturum kodu bulunamadı.');
   const { data, error } = await supabase
     .from('team_messages')
-    .insert({ team_id: teamId, sender_user_id: sender.id, sender_name: sender.name, body: body.trim() })
+    .insert({
+      team_id: team.id,
+      team_code: teamCode,
+      sender_user_id: sender.id,
+      sender_name: sender.name,
+      body: body.trim(),
+    })
     .select('id,team_id,sender_user_id,sender_name,body,created_at')
     .single();
   if (error) fail('Mesaj gönderilemedi', error);

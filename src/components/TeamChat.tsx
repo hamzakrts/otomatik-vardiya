@@ -76,7 +76,7 @@ export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel
     setSending(true);
     setError('');
     try {
-      const saved = await sendTeamMessage(team.id, user, body);
+      const saved = await sendTeamMessage(team, user, body);
       setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
       setDraft('');
     } catch (err) {

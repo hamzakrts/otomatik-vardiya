@@ -75,6 +75,7 @@ alter table public.team_messages add column if not exists team_id        text;
 alter table public.team_messages add column if not exists sender_user_id text;
 alter table public.team_messages add column if not exists sender_name    text;
 alter table public.team_messages add column if not exists body           text;
+alter table public.team_messages add column if not exists team_code      text;  -- ekip oturum kodu (ov_teams.code)
 alter table public.team_messages add column if not exists created_at     timestamptz not null default now();
 
 -- =========================================================================
@@ -160,6 +161,31 @@ begin
         t, t || '_team_id_fkey');
     end if;
   end loop;
+end $$;
+
+-- team_messages.team_code -> ov_teams.code (eski bir tabloya bağlıysa yeniden bağlanır)
+do $$
+declare
+  target regclass;
+begin
+  select confrelid::regclass into target
+  from pg_constraint
+  where conname = 'team_messages_team_code_fkey' and conrelid = 'public.team_messages'::regclass;
+
+  if target is not null and target <> 'public.ov_teams'::regclass then
+    raise notice 'team_messages_team_code_fkey % tablosuna bağlıydı; kaldırılıyor.', target;
+    alter table public.team_messages drop constraint team_messages_team_code_fkey;
+    target := null;
+  end if;
+
+  if target is null then
+    -- NOT VALID: var olan eski satırlar kontrol edilmez, yeni mesajlar edilir.
+    alter table public.team_messages
+      add constraint team_messages_team_code_fkey
+      foreign key (team_code) references public.ov_teams (code)
+      on update cascade on delete cascade
+      not valid;
+  end if;
 end $$;
 
 create index if not exists ov_teams_manager_idx    on public.ov_teams (manager_id);
