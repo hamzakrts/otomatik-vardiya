@@ -1,6 +1,7 @@
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
 import { formatMonthLabel } from './calendar';
-import { formatHours, formatOvertime, overtimeInline } from '../components/HoursSummary';
+import { overtimeInline } from '../components/HoursSummary';
+import { HOURS_COLUMNS, hoursRowOf } from './summaryColumns';
 import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapText } from './shifts';
 
 function escapeCsvCell(val: string | number): string {
@@ -50,14 +51,8 @@ export function downloadTeamScheduleCsv(
   const headerRow = [
     'Ad Soyad',
     ...calendarDays.map((d) => `${d.day} ${d.weekdayShort}`),
-    ...team.rules.shifts.map((s) => s.name),
-    'Yıllık İzin (gün)',
-    'Rapor (gün)',
-    'Boşluk (gün)',
-    // same three as Hızlı Liste
-    'Zorunlu',
-    'Çalışılan',
-    'Fazla Mesai',
+    // the same columns as the screen and the printout
+    ...HOURS_COLUMNS.map((c) => c.label),
   ];
 
   const rows: (string | number)[][] = [
@@ -74,13 +69,7 @@ export function downloadTeamScheduleCsv(
     rows.push([
       m.name,
       ...dayCells,
-      ...team.rules.shifts.map((s) => st?.countsByShift[s.id] ?? 0),
-      st?.annualLeaveDays ?? 0,
-      st?.reportDays ?? 0,
-      st?.blankOffDays ?? 0,
-      formatHours(st?.requiredHours ?? 0),
-      formatHours(st?.workedHours ?? 0),
-      formatOvertime(st?.overtimeHours ?? 0),
+      ...HOURS_COLUMNS.map((c) => c.text(hoursRowOf(st))),
     ]);
   }
 
@@ -174,9 +163,7 @@ export function downloadPrintableScheduleHtml(
       return `<tr>
         <td style="text-align:left;padding:4px 6px;font-weight:600;white-space:nowrap;">${escapeHtml(m.name)}</td>
         ${dayTds}
-        <td class="hours">${formatHours(st?.requiredHours ?? 0)}</td>
-        <td class="hours">${formatHours(st?.workedHours ?? 0)}</td>
-        <td class="hours" style="font-weight:700;${overtimeInline(ot)}">${formatOvertime(ot)}</td>
+        ${HOURS_COLUMNS.map((c) => `<td class="hours"${c.key === 'overtime' ? ` style="font-weight:700;${overtimeInline(ot)}"` : ''}>${c.text(hoursRowOf(st))}</td>`).join('')}
       </tr>`;
     })
     .join('');
@@ -196,7 +183,7 @@ export function downloadPrintableScheduleHtml(
       return `<tr style="background:#f8fafc;">
         <td style="text-align:left;padding:3px 6px;font-weight:600;font-size:8px;">${escapeHtml(s.name)} (${escapeHtml(s.code)})</td>
         ${tds}
-        <td colspan="3"></td>
+        <td colspan="${HOURS_COLUMNS.length}"></td>
       </tr>`;
     })
     .join('');
@@ -240,9 +227,7 @@ export function downloadPrintableScheduleHtml(
       <tr style="background:#f8fafc;">
         <th style="text-align:left;padding:4px 6px;font-size:9px;min-width:125px;">Ad Soyad</th>
         ${headCols}
-        <th class="hours">Zorunlu</th>
-        <th class="hours">Çalışılan</th>
-        <th class="hours">Fazla Mesai</th>
+        ${HOURS_COLUMNS.map((c) => `<th class="hours" title="${escapeHtml(c.title)}">${c.label}</th>`).join('')}
       </tr>
     </thead>
     <tbody>${bodyRows}</tbody>

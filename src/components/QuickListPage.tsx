@@ -67,6 +67,7 @@ import {
 } from '../utils/quickList';
 import { GridEditToolbar, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
 import { HoursSummaryCells, HoursSummaryHead, SummaryDetailToggle, useSummaryDetails } from './HoursSummary';
+import { PRINT_DETAIL_CLASS } from '../utils/summaryColumns';
 import {
   formatPeriodRange,
   isSchedulePeriod,
@@ -1097,7 +1098,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                     </th>
                   ))}
                   {summaryCols.map((h) => (
-                    <th key={h} className="sticky top-0 z-20 bg-slate-100 px-2 py-1.5 font-semibold text-slate-700 border-b border-l border-slate-200 whitespace-nowrap">
+                    <th key={h} className={`${PRINT_DETAIL_CLASS} sticky top-0 z-20 bg-slate-100 px-2 py-1.5 font-semibold text-slate-700 border-b border-l border-slate-200 whitespace-nowrap`}>
                       {h}
                     </th>
                   ))}
@@ -1155,7 +1156,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                               s.reportDays,
                               s.weekendDuties,
                             ].map((v, i) => (
-                              <td key={i} className="px-2 py-1 text-center font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50/60">
+                              <td key={i} className={`${PRINT_DETAIL_CLASS} px-2 py-1 text-center font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50/60`}>
                                 {v}
                               </td>
                             ))}

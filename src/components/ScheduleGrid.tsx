@@ -24,6 +24,7 @@ import { codeColor } from '../utils/quickList';
 import { teamQuickShifts } from '../utils/scheduler';
 import { GridEditToolbar, GridStamp, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
 import { HoursSummaryCells, HoursSummaryHead, SummaryDetailToggle, useSummaryDetails } from './HoursSummary';
+import { HOURS_COLUMNS, PRINT_DETAIL_CLASS, hoursRowOf } from '../utils/summaryColumns';
 
 interface ScheduleGridProps {
   team: Team;
@@ -578,7 +579,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
                 {showDetails &&
                   detailHead.map((h) => (
-                    <th key={h} className="bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-200 text-center whitespace-nowrap">
+                    <th key={h} className={`${PRINT_DETAIL_CLASS} bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-200 text-center whitespace-nowrap`}>
                       {h}
                     </th>
                   ))}
@@ -685,17 +686,11 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
                       {showDetails &&
                         detailValues(st).map((v, i) => (
-                          <td key={i} className="px-1.5 text-center font-mono tabular-nums text-slate-700 border-l border-slate-200 bg-slate-50/60">
+                          <td key={i} className={`${PRINT_DETAIL_CLASS} px-1.5 text-center font-mono tabular-nums text-slate-700 border-l border-slate-200 bg-slate-50/60`}>
                             {v}
                           </td>
                         ))}
-                      <HoursSummaryCells
-                        name={member.name}
-                        required={st?.requiredHours ?? 0}
-                        worked={st?.workedHours ?? 0}
-                        overtime={st?.overtimeHours ?? 0}
-                        sticky
-                      />
+                      <HoursSummaryCells name={member.name} {...hoursRowOf(st)} sticky />
                     </tr>
                   );
                 })
@@ -735,7 +730,8 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                       </td>
                     );
                   })}
-                  <td colSpan={3 + (showDetails ? detailHead.length : 0)} className="bg-slate-50 border-l border-slate-300" />
+                  <td colSpan={HOURS_COLUMNS.length} className="bg-slate-50 border-l border-slate-300" />
+                  {showDetails && <td colSpan={detailHead.length} className={`${PRINT_DETAIL_CLASS} bg-slate-50`} />}
                 </tr>
               ))}
             </tfoot>

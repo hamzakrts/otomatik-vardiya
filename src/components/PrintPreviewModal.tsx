@@ -2,7 +2,8 @@ import React from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
 import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapText } from '../utils/shifts';
-import { HOURS_HEAD, formatHours, formatOvertime, overtimeTitle, overtimeTone } from './HoursSummary';
+import { HoursSummaryCells, HoursSummaryHead, hoursRowOf } from './HoursSummary';
+import { HOURS_COLUMNS } from '../utils/summaryColumns';
 
 interface PrintPreviewModalProps {
   team: Team;
@@ -168,17 +169,12 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                         )}
                       </th>
                     ))}
-                    {HOURS_HEAD.map((h) => (
-                      <th key={h} className="print-hours border border-slate-300 px-1.5 py-1 text-center text-[11px] font-semibold whitespace-nowrap min-w-[3.4rem]">
-                        {h}
-                      </th>
-                    ))}
+                    <HoursSummaryHead className="border border-slate-300" />
                   </tr>
                 </thead>
                 <tbody>
                   {activeMembers.map((m) => {
                     const st = statsMap.get(m.id);
-                    const ot = st?.overtimeHours ?? 0;
                     return (
                       <tr key={m.id}>
                         <td className="border border-slate-300 px-2 py-1 font-medium text-slate-900 whitespace-nowrap">
@@ -215,18 +211,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                             </td>
                           );
                         })}
-                        <td className="print-hours border border-slate-300 text-center font-mono tabular-nums px-1.5 text-[11px] whitespace-nowrap">
-                          {formatHours(st?.requiredHours ?? 0)}
-                        </td>
-                        <td className="print-hours border border-slate-300 text-center font-mono tabular-nums px-1.5 text-[11px] whitespace-nowrap">
-                          {formatHours(st?.workedHours ?? 0)}
-                        </td>
-                        <td
-                          className={`print-hours border border-slate-300 text-center font-mono font-semibold tabular-nums px-1.5 text-[11px] whitespace-nowrap ${overtimeTone(ot)}`}
-                          title={overtimeTitle(m.name, st?.workedHours ?? 0, st?.requiredHours ?? 0, ot)}
-                        >
-                          {formatOvertime(ot)}
-                        </td>
+                        <HoursSummaryCells name={m.name} {...hoursRowOf(st)} className="border border-slate-300" />
                       </tr>
                     );
                   })}
@@ -257,7 +242,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                           </td>
                         );
                       })}
-                      <td colSpan={3} className="border border-slate-300" />
+                      <td colSpan={HOURS_COLUMNS.length} className="border border-slate-300" />
                     </tr>
                   ))}
                 </tfoot>

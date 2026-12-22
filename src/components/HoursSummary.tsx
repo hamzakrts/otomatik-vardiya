@@ -1,18 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { HOURS_COLUMNS, formatHours, formatOvertime, HoursRow } from '../utils/summaryColumns';
 
 /**
  * The three hour columns beside each person, the same on Hızlı Liste and the team
  * schedule (screen, print, PDF, CSV): owed hours after izin / rapor, worked shift hours,
  * and overtime = worked − owed.
  */
-export const HOURS_HEAD = ['Zorunlu', 'Çalışılan', 'Fazla Mesai'] as const;
-
-export const formatHours = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
-export const formatOvertime = (v: number) => {
-  const r = Math.round(v * 10) / 10;
-  return `${r > 0 ? '+' : ''}${formatHours(r)}`;
-};
+export { HOURS_COLUMNS, HOURS_HEAD, formatHours, formatOvertime, hoursRowOf, PRINT_DETAIL_CLASS } from '../utils/summaryColumns';
 export const overtimeTitle = (name: string, worked: number, required: number, ot: number) =>
   `${name}: ${formatHours(worked)} − ${formatHours(required)} = ${formatOvertime(ot)} sa${ot < 0 ? ' (zorunlu saatin altında)' : ''}`;
 /** Tone of the overtime cell: above owed amber, below owed rose (warning), even green. */
@@ -29,45 +24,48 @@ const COL_W = ['min-w-[3.75rem] w-[3.75rem] max-w-[3.75rem]', 'min-w-[3.75rem] w
 // sticky offsets on wide screens: Zorunlu | Çalışılan | Fazla Mesai at the right edge
 const STICKY = ['md:sticky md:right-[8.5rem]', 'md:sticky md:right-[4.75rem]', 'md:sticky md:right-0'];
 
+/** Header cells of HOURS_COLUMNS (screen and print preview use this same component). */
 export const HoursSummaryHead: React.FC<{ sticky?: boolean; className?: string }> = ({ sticky, className }) => (
   <>
-    {HOURS_HEAD.map((h, i) => (
+    {HOURS_COLUMNS.map((col, i) => (
       <th
-        key={h}
+        key={col.key}
         scope="col"
-        title={i === 0 ? 'Zorunlu mesai: hafta içi günler, izin ve rapor günleri düşülür' : i === 1 ? 'Çalışılan vardiya saatleri' : 'Fazla Mesai = Çalışılan − Zorunlu'}
+        title={col.title}
         className={`${COL_W[i]} ${sticky ? `${STICKY[i]} md:z-20` : ''} bg-slate-100 px-1.5 py-1.5 text-[11px] font-semibold text-slate-700 border-b border-l border-slate-200 text-center whitespace-nowrap ${
           className ?? ''
         }`}
-        data-hours-col={h}
+        data-hours-col={col.label}
       >
-        {h}
+        {col.label}
       </th>
     ))}
   </>
 );
 
-export const HoursSummaryCells: React.FC<{
-  name: string;
-  required: number;
-  worked: number;
-  overtime: number;
-  sticky?: boolean;
-}> = ({ name, required, worked, overtime, sticky }) => (
+/** Value cells of HOURS_COLUMNS for one person. */
+export const HoursSummaryCells: React.FC<HoursRow & { name: string; sticky?: boolean; className?: string }> = ({
+  name,
+  sticky,
+  className,
+  ...row
+}) => (
   <>
-    <td className={`${COL_W[0]} ${sticky ? `${STICKY[0]} md:z-10` : ''} px-1.5 py-1 text-center text-[12px] font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50 whitespace-nowrap`} data-hours="required">
-      {formatHours(required)}
-    </td>
-    <td className={`${COL_W[1]} ${sticky ? `${STICKY[1]} md:z-10` : ''} px-1.5 py-1 text-center text-[12px] font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50 whitespace-nowrap`} data-hours="worked">
-      {formatHours(worked)}
-    </td>
-    <td
-      className={`${COL_W[2]} ${sticky ? `${STICKY[2]} md:z-10` : ''} px-1.5 py-1 text-center text-[12px] font-mono tabular-nums font-semibold border-b border-l border-slate-100 whitespace-nowrap ${overtimeTone(overtime)}`}
-      title={overtimeTitle(name, worked, required, overtime)}
-      data-hours="overtime"
-    >
-      {formatOvertime(overtime)}
-    </td>
+    {HOURS_COLUMNS.map((col, i) => {
+      const ot = col.key === 'overtime';
+      return (
+        <td
+          key={col.key}
+          className={`${COL_W[i]} ${sticky ? `${STICKY[i]} md:z-10` : ''} px-1.5 py-1 text-center text-[12px] font-mono tabular-nums border-b border-l border-slate-100 whitespace-nowrap ${
+            ot ? `font-semibold ${overtimeTone(row.overtime)}` : 'bg-slate-50'
+          } ${className ?? ''}`}
+          title={ot ? overtimeTitle(name, row.worked, row.required, row.overtime) : undefined}
+          data-hours={col.key}
+        >
+          {col.text(row)}
+        </td>
+      );
+    })}
   </>
 );
 

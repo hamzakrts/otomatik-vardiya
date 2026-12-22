@@ -72,8 +72,14 @@ body {
   }
 
   .print-matrix-table {
-    font-size: 8px !important;
+    font-size: 9px !important;
     width: 100% !important;
+  }
+
+  /* Breakdown columns are screen-only ("Ayrıntılı özet"): the printout has the same
+     three columns as the screen's default, Zorunlu · Çalışılan · Fazla Mesai. */
+  .print-detail {
+    display: none !important;
   }
 
   .print-matrix-table th,
