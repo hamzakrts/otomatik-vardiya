@@ -210,6 +210,11 @@ export async function updateUserTeam(userId: string, teamId: string): Promise<vo
 /* ------------------------------------------------------------------ */
 
 /** Looks a team up by its join code (code is trimmed and upper-cased first). */
+/**
+ * The team a new employee joins with this code: only a real team whose code matches
+ * exactly. The shared sample team (Acil Servis, OTV482) is never joinable; its code is
+ * only for the demo sign-in buttons.
+ */
 export async function findTeamByCode(code: string): Promise<{ id: string; name: string; code: string } | null> {
   const clean = normalizeTeamCode(code);
   if (!clean) return null;
@@ -217,6 +222,7 @@ export async function findTeamByCode(code: string): Promise<{ id: string; name: 
     .from('ov_teams')
     .select('id,name,code')
     .eq('code', clean)
+    .neq('id', DEMO_TEAM_ID)
     .maybeSingle();
   if (error) fail('Ekip aranamadı', error);
   return data ?? null;

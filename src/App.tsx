@@ -543,7 +543,7 @@ export default function App() {
   }): Promise<string | null> => {
     try {
       const targetTeam = await findTeamByCode(payload.teamCode);
-      if (!targetTeam) return 'Girilen oturum kodu ile eşleşen bir ekip bulunamadı.';
+      if (!targetTeam) return 'Geçersiz ekip kodu: bu kodla eşleşen bir ekip bulunamadı.';
 
       const userId = `usr-${Date.now()}`;
       const memberId = `mb-${Date.now()}`;

@@ -203,7 +203,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     if (!username.trim()) return setRegisterError('Lütfen kullanıcı adı girin.');
     if (password.length < 8) return setRegisterError('Şifre en az 8 karakter olmalıdır.');
     if (!normalizeTeamCode(joinCode)) {
-      return setRegisterError('Girilen oturum kodu ile eşleşen bir ekip bulunamadı.');
+      return setRegisterError('Geçersiz ekip kodu: bu kodla eşleşen bir ekip bulunamadı.');
     }
     setBusy(true);
     const free = await checkUsernameFree();
@@ -800,7 +800,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                               type="text"
                               value={joinCode}
                               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                              placeholder="Örn. OTV482"
+                              placeholder="Örn. 0A1B2C"
                               className="mt-1 w-full px-3.5 py-2 text-sm font-mono font-semibold tracking-widest uppercase bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
                             />
                             {joinCode.trim() && codeLookupDone && (
@@ -811,7 +811,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                               >
                                 {matchedTeam
                                   ? `Ekip bulundu: ${matchedTeam.name} (Yönetici onayından sonra ekibe dahil olursunuz)`
-                                  : 'Bu kodla eşleşen bir ekip bulunamadı.'}
+                                  : 'Geçersiz ekip kodu: bu kodla eşleşen bir ekip bulunamadı.'}
                               </span>
                             )}
                           </label>
