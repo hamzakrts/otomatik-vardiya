@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import {
   FAQ_ITEMS,
+  HERO_IMAGE,
   PUBLIC_PAGE_LABEL,
   PUBLIC_PAGE_PATHS,
   PUBLIC_PAGE_SECTION,
@@ -165,68 +166,267 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           </nav>
         )}
 
-        {/* First screen: the account-free Hızlı Liste form, on / and /hizli-liste. */}
-        {(page === 'home' || page === 'hizli-liste') && quickListSlot}
+        {page === 'hizli-liste' && quickListSlot}
 
-        {/* Below the form: everything extra stays closed until someone opens it. */}
-        {(page === 'home' || page === 'hizli-liste') && (
-          <div className="max-w-[1200px] mx-auto px-3 sm:px-6 pb-10 space-y-3" data-testid="home-more">
-            <details className="group bg-white border border-slate-200 rounded-2xl" data-testid="home-faq">
-              <summary className="list-none cursor-pointer select-none px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-slate-900">Sıkça sorulan sorular</h2>
-                <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
-              </summary>
-              <div className="border-t border-slate-100 divide-y divide-slate-100">
-                {FAQ_ITEMS.map((item) => (
-                  <details key={item.q} className="group/q px-4 sm:px-6">
-                    <summary className="list-none cursor-pointer select-none py-3 flex items-start justify-between gap-3">
-                      <h3 className="text-sm font-medium text-slate-900 leading-snug">{item.q}</h3>
-                      <ChevronDown className="w-4 h-4 mt-0.5 shrink-0 text-slate-400 transition-transform group-open/q:rotate-180" aria-hidden />
-                    </summary>
-                    <p className="pb-4 text-sm text-slate-600 leading-relaxed">{item.a}</p>
-                  </details>
-                ))}
-              </div>
-            </details>
+        {/* HOME LANDING PAGE */}
+        {page === 'home' && (
+          <div>
+            {/* Hero Section — Balanced 2-Column Split */}
+            <section className="bg-white border-b border-slate-200">
+              <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-8 sm:py-12 md:py-16">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-stretch">
+                  <div className="lg:col-span-6 flex flex-col justify-center space-y-5 sm:space-y-6">
+                    <div className="text-xs font-medium text-teal-800">
+                      Tamamen ücretsiz · Vardiyalı çalışılan tüm işyerleri için
+                    </div>
 
-            <details className="group bg-white border border-slate-200 rounded-2xl" data-testid="home-examples">
-              <summary className="list-none cursor-pointer select-none px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-slate-900">Nasıl çalışır?</h2>
-                <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
-              </summary>
-              <div className="border-t border-slate-100 px-4 sm:px-6 py-5 space-y-6">
-                <ol className="grid gap-4 md:grid-cols-3 text-sm text-slate-600">
-                  <li className="space-y-1">
-                    <div className="text-xs font-mono font-semibold text-teal-800">01</div>
-                    <h3 className="font-semibold text-slate-900">Ekibinizi kurun ve oturum kodunu paylaşın</h3>
-                    <p>Yönetici hesabı açarken vardiya sayısını, saat aralıklarını, hafta içi ve bayram kadrosunu belirleyin. Size özel 6 haneli kodu çalışanlarınıza ileterek ekibinizi aynı ağda toplayın.</p>
-                  </li>
-                  <li className="space-y-1">
-                    <div className="text-xs font-mono font-semibold text-teal-800">02</div>
-                    <h3 className="font-semibold text-slate-900">İzin taleplerini toplayın ve otomatik dağıtın</h3>
-                    <p>Çalışanlar takvimden yıllık izin, boşluk, nöbet veya gündüz çalışma talebi gönderir. Yıllık izin ve boşluklar ekip içinde görünür. Onayladığınız talepler otomatik olarak çizelgeye işlenir.</p>
-                  </li>
-                  <li className="space-y-1">
-                    <div className="text-xs font-mono font-semibold text-teal-800">03</div>
-                    <h3 className="font-semibold text-slate-900">Düzenleyin, yazdırın ve ekiple paylaşın</h3>
-                    <p>Yeni çizelge önce taslak olarak size görünür. Beğenmediğiniz hücreleri elle değiştirip yeniden dağıtabilirsiniz. Hazır olduğunda Çalışanlarla Paylaş tuşuyla ekibe açıp PDF veya CSV indirebilirsiniz.</p>
-                  </li>
-                </ol>
-                <div className="grid gap-3 md:grid-cols-3">
-                  {TOPIC_ARTICLES.map((article) => (
-                    <a
-                      key={article.id}
-                      {...linkProps(article.id)}
-                      className="group/t block border border-slate-200 hover:border-teal-400 rounded-xl p-4 transition-colors"
+                    <h1
+                      className="font-bold tracking-tight text-slate-900 leading-[1.12]"
+                      style={{
+                        fontSize: 'clamp(1.85rem, 3.8vw, 3.35rem)',
+                        textWrap: 'balance',
+                      }}
                     >
-                      <div className="text-xs text-slate-500">{article.kicker}</div>
-                      <h3 className="mt-1 text-sm font-semibold text-slate-900 group-hover/t:text-teal-800 leading-snug">{article.title}</h3>
-                      <p className="mt-1 text-xs text-slate-600 leading-relaxed">{article.shortDesc}</p>
-                    </a>
-                  ))}
+                      Aylık vardiya ve nöbet çizelgesini adil, hızlı ve ücretsiz planlayın.
+                    </h1>
+
+                    <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-[54ch]">
+                      Sağlık kuruluşlarından emniyet ve itfaiyeye, fabrikalardan enerji santrallerine, çağrı merkezlerinden havacılık ve konaklama işletmelerine kadar vardiya sistemiyle çalışan tüm ekipler için geliştirilmiş ücretsiz web ve mobil planlayıcıdır.
+                    </p>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 pt-1">
+                      <a
+                        {...linkProps('hizli-liste')}
+                        data-testid="hero-quick-list"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        Hızlı Liste Yap
+                        <ArrowRight className="w-4 h-4" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => openAuth('login')}
+                        className="w-full sm:w-auto text-center sm:text-left py-2 sm:py-0 text-sm font-medium text-slate-700 hover:text-teal-800 underline underline-offset-4 decoration-slate-300 hover:decoration-teal-700 transition-colors whitespace-nowrap"
+                      >
+                        Mevcut hesabımla giriş yap
+                      </button>
+                    </div>
+                    <div className="pt-0.5">
+                      <PWAInstallButton variant="outline" label="Uygulamayı Telefona İndir" />
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-6">
+                    <div className="h-full min-h-[210px] sm:min-h-[260px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                      <SafeEditorialImage
+                        src={HERO_IMAGE}
+                        alt="Aydınlık bir ofiste aylık vardiya çizelgesini planlayan ekip yöneticileri"
+                        fallbackLabel="Otomatik Vardiya — Aylık Vardiya ve Nöbet Planlama"
+                        className="w-full h-full object-cover aspect-[16/10] lg:aspect-auto"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quiet 4-column summary strip below hero */}
+                <div className="mt-8 sm:mt-10 pt-6 sm:pt-8 border-t border-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-5 sm:gap-6">
+                  <div>
+                    <div className="text-2xl font-mono font-bold tabular-nums text-slate-900">
+                      0 TL
+                    </div>
+                    <div className="text-xs font-medium text-slate-600 mt-1">
+                      Tamamen ücretsiz kullanım · Abonelik veya kart gerekmez
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-mono font-bold tabular-nums text-slate-900">
+                      50+
+                    </div>
+                    <div className="text-xs font-medium text-slate-600 mt-1">
+                      Vardiyalı meslek grubu ve özel iş kolu desteği
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-mono font-bold tabular-nums text-slate-900">
+                      1–6
+                    </div>
+                    <div className="text-xs font-medium text-slate-600 mt-1">
+                      Gündüz, gece, aracı ve özel tanımlı vardiya seçeneği
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold tracking-tight text-slate-900">
+                      Esnek
+                    </div>
+                    <div className="text-xs font-medium text-slate-600 mt-1">
+                      Kuruma göre uyarlanabilir denge ve dinlenme kuralları
+                    </div>
+                  </div>
                 </div>
               </div>
-            </details>
+            </section>
+
+            {/* Clickable Topic Introductions (Bento Editorial Grid) */}
+            <section className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 sm:py-14 md:py-16 space-y-6 sm:space-y-8">
+              <div className="max-w-2xl space-y-2">
+                <h2 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+                  Vardiya planlamasını kolaylaştıran başlıklar
+                </h2>
+                <p className="text-sm md:text-base text-slate-600 leading-relaxed">
+                  Aşağıdaki her başlık ayrı bir bilgi sayfası açar. Sistemin saat hesabını, sektör desteğini, ekip talep yönetimini ve dinlenme kurallarını detaylı inceleyebilirsiniz.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                {TOPIC_ARTICLES.map((article, idx) => {
+                  const isWide = idx === 0 || idx === 2;
+                  return (
+                    <button
+                      key={article.id}
+                      type="button"
+                      onClick={() => go(article.id)}
+                      className={`group text-left bg-white border border-slate-200 hover:border-teal-400 rounded-xl overflow-hidden transition-colors flex flex-col ${
+                        isWide ? 'md:col-span-2' : 'md:col-span-1'
+                      }`}
+                    >
+                      {article.featuredImage && (
+                        <div className="h-44 sm:h-52 w-full overflow-hidden border-b border-slate-200 bg-slate-100">
+                          <SafeEditorialImage
+                            src={article.featuredImage}
+                            alt={article.featuredImageAlt || article.title}
+                            fallbackLabel={article.title}
+                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                          />
+                        </div>
+                      )}
+                      <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2">
+                          <div className="text-xs text-slate-500">
+                            <span>{article.kicker}</span>
+                            <span aria-hidden="true" className="mx-1.5">·</span>
+                            <span>{article.readTime}</span>
+                          </div>
+                          <h3 className="text-lg font-semibold text-slate-900 group-hover:text-teal-800 transition-colors leading-snug">
+                            {article.title}
+                          </h3>
+                          <p className="text-sm text-slate-600 leading-relaxed">
+                            {article.shortDesc}
+                          </p>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 pt-1">
+                          <span>Sayfayı incele</span>
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* How It Works — 3 Numbered Editorial Steps */}
+            <section className="bg-white border-y border-slate-200">
+              <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 sm:py-14 md:py-16 space-y-6 sm:space-y-8">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="max-w-xl space-y-2">
+                    <h2 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+                      Nasıl çalışır?
+                    </h2>
+                    <p className="text-sm md:text-base text-slate-600">
+                      Kurulum ve günlük kullanım karmaşık tablo bilgisi gerektirmez; üç adımda aylık listeniz hazırdır.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => go('rehber')}
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-800 hover:text-teal-950"
+                  >
+                    Detaylı kullanım rehberi
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8 pt-2 border-t border-slate-200">
+                  <div className="pt-4 sm:pt-6 space-y-2">
+                    <div className="text-xs font-mono font-semibold text-teal-800">01</div>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      Ekibinizi kurun ve oturum kodunu paylaşın
+                    </h3>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Yönetici hesabı açarken vardiya sayısını, saat aralıklarını, hafta içi ve bayram kadrosunu belirleyin. Size özel 6 haneli kodu çalışanlarınıza ileterek ekibinizi aynı ağda toplayın.
+                    </p>
+                  </div>
+                  <div className="pt-4 sm:pt-6 space-y-2 border-t border-slate-100 md:border-t-0">
+                    <div className="text-xs font-mono font-semibold text-teal-800">02</div>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      İzin taleplerini toplayın ve otomatik dağıtın
+                    </h3>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Çalışanlar takvimden yıllık izin, boşluk, nöbet veya gündüz çalışma talebi gönderir. Yıllık izin ve boşluklar ekip içinde görünür. Onayladığınız talepler otomatik olarak çizelgeye işlenir.
+                    </p>
+                  </div>
+                  <div className="pt-4 sm:pt-6 space-y-2 border-t border-slate-100 md:border-t-0">
+                    <div className="text-xs font-mono font-semibold text-slate-900">03</div>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      Düzenleyin, yazdırın ve ekiple paylaşın
+                    </h3>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Yeni çizelge önce taslak olarak size görünür. Beğenmediğiniz hücreleri elle değiştirip yeniden dağıtabilirsiniz. Hazır olduğunda Çalışanlarla Paylaş tuşuyla ekibe açıp PDF veya CSV indirebilirsiniz.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Visible FAQ Section for Users & Search Crawlers */}
+            <section className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 sm:py-14 md:py-16 space-y-6 sm:space-y-8">
+              <div className="max-w-2xl space-y-2">
+                <h2 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+                  Sıkça sorulan sorular
+                </h2>
+                <p className="text-sm md:text-base text-slate-600">
+                  Ücretsiz kullanım, sektör uyumluluğu, saat hesaplaması ve gizlilik hakkında merak edilenler.
+                </p>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200">
+                {FAQ_ITEMS.map((item) => (
+                  <div key={item.q} className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-8">
+                    <h3 className="md:col-span-5 text-sm md:text-base font-semibold text-slate-900 leading-snug">
+                      {item.q}
+                    </h3>
+                    <p className="md:col-span-7 text-sm text-slate-600 leading-relaxed">
+                      {item.a}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Calm Bottom Conversion Block */}
+            <section className="max-w-[1200px] mx-auto px-4 md:px-6 pb-12 sm:pb-16">
+              <div className="bg-teal-900 text-white rounded-xl p-6 sm:p-8 md:p-12 flex flex-col md:flex-row md:items-center md:justify-between gap-5 sm:gap-6">
+                <div className="max-w-xl space-y-2">
+                  <h2 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight">
+                    Bir sonraki ayın çizelgesini dakikalar içinde hazırlayın.
+                  </h2>
+                  <p className="text-sm md:text-base text-teal-100 leading-relaxed">
+                    Otomatik Vardiya tamamen ücretsizdir. Yönetici olarak ekibinizi kurabilir veya yöneticinizin oturum koduyla çalışan olarak katılabilirsiniz.
+                  </p>
+                </div>
+                <div className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openAuth('register')}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-teal-950 bg-white hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    Ücretsiz Başla
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </section>
           </div>
         )}
 
