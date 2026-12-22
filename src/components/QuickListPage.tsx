@@ -88,8 +88,6 @@ interface QuickListPageProps {
   exportHint: string;
   /** Public site only: reserve the ad spots below the form and below the list (off unless VITE_AD_SLOTS=on). */
   showAdSlots?: boolean;
-  /** Shown under the home page hero: the page already has its h1, so the title is an h2. */
-  embedded?: boolean;
 }
 
 interface Draft {
@@ -202,7 +200,7 @@ const SPECIAL_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
   { code: 'B', label: 'Boş', hint: 'Bu gün vardiya yazılmasın' },
 ];
 
-export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, exportHint, showAdSlots = false, embedded = false }) => {
+export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, exportHint, showAdSlots = false }) => {
   const bounds = getCalendarBounds();
   const [draft, setDraft] = useState<Draft>(loadDraft);
   const [error, setError] = useState('');
@@ -577,16 +575,10 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
   return (
     <div className="w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-5 overflow-x-hidden">
       <header className="space-y-2">
-        {!embedded && (
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-100 rounded-full px-2.5 py-1">
-            <Zap className="w-3.5 h-3.5" /> Hesapsız · Ekipsiz · Tarayıcınızda çalışır
-          </div>
-        )}
-        {embedded ? (
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Hızlı Liste Oluştur</h2>
-        ) : (
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Hızlı Liste Oluştur</h1>
-        )}
+        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-100 rounded-full px-2.5 py-1">
+          <Zap className="w-3.5 h-3.5" /> Hesapsız · Ekipsiz · Tarayıcınızda çalışır
+        </div>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Hızlı Liste Oluştur</h1>
         <p className="text-sm text-slate-600 max-w-[65ch]">
           Kişileri, dönemi ve vardiyaları yazın; boş çizelgede izin ve raporları işaretleyin, sonra "Çizelgeyi Oluştur" ile listeyi
           doldurun. Bilgiler yalnızca bu cihazda kalır.

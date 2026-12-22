@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ChevronRight,
   ArrowRight,
@@ -18,15 +18,14 @@ import {
 } from '../data/publicContent';
 import { PWAInstallButton } from './PWAInstallButton';
 import { AdSlot } from './AdSlot';
-import { HomeHero } from './HomeHero';
 import { ConsentBanner, openConsentSettings } from './ConsentBanner';
 
 interface PublicSiteProps {
   page: PublicPageId;
   onNavigate: (page: PublicPageId) => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
-  /** The account-free generator; `embedded` = shown under the home hero (title as h2). */
-  renderQuickList?: (embedded: boolean) => React.ReactNode;
+  /** Rendered on the "hizli-liste" page (the account-free generator). */
+  quickListSlot?: React.ReactNode;
 }
 
 const FallbackMedia: React.FC<{ label: string; className?: string }> = ({
@@ -63,23 +62,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   page,
   onNavigate,
   onOpenAuth,
-  renderQuickList,
+  quickListSlot,
 }) => {
-  // Home: the form stays closed until "Listeyi Oluştur"; /hizli-liste opens it directly.
-  const [quickOpen, setQuickOpen] = useState(false);
-  const focusFormRef = useRef(false);
-  const startQuickList = () => {
-    focusFormRef.current = true;
-    setQuickOpen(true);
-  };
-  useEffect(() => {
-    if (!quickOpen || !focusFormRef.current) return;
-    focusFormRef.current = false;
-    const form = document.getElementById('hizli-form');
-    form?.scrollIntoView({ behavior: 'auto', block: 'start' });
-    form?.querySelector('textarea')?.focus({ preventScroll: true });
-  }, [quickOpen]);
-
 
   // Contact form state
   const [contactName, setContactName] = useState('');
@@ -181,58 +165,12 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           </nav>
         )}
 
-        {/* Home: what the site is, with one small box that opens the Hızlı Liste form. */}
-        {page === 'home' && <HomeHero onStart={startQuickList} />}
+        {/* First screen: the account-free Hızlı Liste form, on / and /hizli-liste. */}
+        {(page === 'home' || page === 'hizli-liste') && quickListSlot}
 
-        {/* The account-free Hızlı Liste: on /hizli-liste always, on the home page once opened. */}
-        {page === 'hizli-liste' && renderQuickList?.(false)}
-        {page === 'home' && quickOpen && (
-          <div className="border-b border-slate-200 bg-[#F6F8FA]" data-testid="home-quick-list">
-            {renderQuickList?.(true)}
-          </div>
-        )}
-
-        {/* Short features / scenarios, then the closed SSS accordion. */}
+        {/* Below the form: everything extra stays closed until someone opens it. */}
         {(page === 'home' || page === 'hizli-liste') && (
-          <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 space-y-6" data-testid="home-more">
-            <section className="space-y-4" data-testid="home-features" aria-labelledby="home-features-title">
-              <h2 id="home-features-title" className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
-                Kimler, nasıl kullanıyor?
-              </h2>
-              <div className="grid gap-3 md:grid-cols-3">
-                {[
-                  {
-                    t: 'Hastane acil servisi',
-                    d: 'Gündüz ve 16 saatlik gece; geceden sonraki gün boş, hafta sonu nöbetleri kişiler arasında eşit.',
-                  },
-                  {
-                    t: 'Üç vardiyalı üretim',
-                    d: 'Sabah, akşam ve gece için ayrı kişi sayısı; yıllık izinler düşülür, fazla mesai farkı sınırda tutulur.',
-                  },
-                  {
-                    t: 'Güvenlik ve çağrı merkezi',
-                    d: 'Ara vardiyalar ve özel etiketler; ay sonundan sonraki aya geçişte nöbet kuralı korunur.',
-                  },
-                ].map((c) => (
-                  <div key={c.t} className="bg-white border border-slate-200 rounded-xl p-4">
-                    <h3 className="text-sm font-semibold text-slate-900">{c.t}</h3>
-                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">{c.d}</p>
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-slate-500">
-                Ayrıntılar:{' '}
-                {TOPIC_ARTICLES.map((article, i) => (
-                  <React.Fragment key={article.id}>
-                    {i > 0 && ' · '}
-                    <a {...linkProps(article.id)} className="text-teal-800 hover:underline">
-                      {article.title}
-                    </a>
-                  </React.Fragment>
-                ))}
-              </p>
-            </section>
-
+          <div className="max-w-[1200px] mx-auto px-3 sm:px-6 pb-10 space-y-3" data-testid="home-more">
             <details className="group bg-white border border-slate-200 rounded-2xl" data-testid="home-faq">
               <summary className="list-none cursor-pointer select-none px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-slate-900">Sıkça sorulan sorular</h2>
@@ -251,6 +189,44 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               </div>
             </details>
 
+            <details className="group bg-white border border-slate-200 rounded-2xl" data-testid="home-examples">
+              <summary className="list-none cursor-pointer select-none px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-slate-900">Nasıl çalışır?</h2>
+                <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="border-t border-slate-100 px-4 sm:px-6 py-5 space-y-6">
+                <ol className="grid gap-4 md:grid-cols-3 text-sm text-slate-600">
+                  <li className="space-y-1">
+                    <div className="text-xs font-mono font-semibold text-teal-800">01</div>
+                    <h3 className="font-semibold text-slate-900">Ekibinizi kurun ve oturum kodunu paylaşın</h3>
+                    <p>Yönetici hesabı açarken vardiya sayısını, saat aralıklarını, hafta içi ve bayram kadrosunu belirleyin. Size özel 6 haneli kodu çalışanlarınıza ileterek ekibinizi aynı ağda toplayın.</p>
+                  </li>
+                  <li className="space-y-1">
+                    <div className="text-xs font-mono font-semibold text-teal-800">02</div>
+                    <h3 className="font-semibold text-slate-900">İzin taleplerini toplayın ve otomatik dağıtın</h3>
+                    <p>Çalışanlar takvimden yıllık izin, boşluk, nöbet veya gündüz çalışma talebi gönderir. Yıllık izin ve boşluklar ekip içinde görünür. Onayladığınız talepler otomatik olarak çizelgeye işlenir.</p>
+                  </li>
+                  <li className="space-y-1">
+                    <div className="text-xs font-mono font-semibold text-teal-800">03</div>
+                    <h3 className="font-semibold text-slate-900">Düzenleyin, yazdırın ve ekiple paylaşın</h3>
+                    <p>Yeni çizelge önce taslak olarak size görünür. Beğenmediğiniz hücreleri elle değiştirip yeniden dağıtabilirsiniz. Hazır olduğunda Çalışanlarla Paylaş tuşuyla ekibe açıp PDF veya CSV indirebilirsiniz.</p>
+                  </li>
+                </ol>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {TOPIC_ARTICLES.map((article) => (
+                    <a
+                      key={article.id}
+                      {...linkProps(article.id)}
+                      className="group/t block border border-slate-200 hover:border-teal-400 rounded-xl p-4 transition-colors"
+                    >
+                      <div className="text-xs text-slate-500">{article.kicker}</div>
+                      <h3 className="mt-1 text-sm font-semibold text-slate-900 group-hover/t:text-teal-800 leading-snug">{article.title}</h3>
+                      <p className="mt-1 text-xs text-slate-600 leading-relaxed">{article.shortDesc}</p>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </details>
           </div>
         )}
 
