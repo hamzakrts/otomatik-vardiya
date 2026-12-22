@@ -19,7 +19,7 @@ import {
   Team,
   TeamMember,
 } from '../types';
-import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from '../utils/shifts';
+import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapLimit, hourGapText } from '../utils/shifts';
 
 interface ScheduleGridProps {
   team: Team;
@@ -373,7 +373,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
           {team.name} — {monthLabel} Aylık Çalışma Çizelgesi
         </h1>
         <p className="text-xs text-slate-600">
-          Zorunlu çalışma: {summary.mandatoryMonthlyHours}s · Saat farkı: {summary.spreadHours}s (Limit: ≤ {team.rules.maxHourGap}s) ·{' '}
+          Zorunlu çalışma: {summary.mandatoryMonthlyHours}s · Fazla mesai farkı: {summary.spreadHours}s (Limit: {hourGapText(team.rules)}) ·{' '}
           {team.rules.shifts.map((s) => `${s.name}: ${s.startTime}-${s.endTime} (${s.hours}s)`).join(' · ')}
         </p>
       </div>
@@ -409,7 +409,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
               {summary.isGapCompliant ? (
                 <>
                   <CheckCircle2 className="w-3 h-3 shrink-0" />
-                  ≤{team.rules.maxHourGap}s
+                  {hourGapText(team.rules)}
                 </>
               ) : (
                 <>
@@ -739,8 +739,8 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                   const isOutlier =
                     st &&
                     st.blankOffDays === 0 &&
-                    (st.totalHours - summary.minHours > team.rules.maxHourGap ||
-                      summary.maxHours - st.totalHours > team.rules.maxHourGap);
+                    (st.totalHours - summary.minHours > hourGapLimit(team.rules) ||
+                      summary.maxHours - st.totalHours > hourGapLimit(team.rules));
 
                   return (
                     <tr key={member.id} className="group hover:bg-slate-50/40">
@@ -860,7 +860,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                         className={`md:sticky md:right-[46px] md:z-10 px-1.5 text-right font-mono tabular-nums border-l border-slate-200 text-[11px] ${
                           st && st.blankOffDays > 0
                             ? 'bg-rose-50/40 text-rose-700'
-                            : Math.abs(diff) > team.rules.maxHourGap / 2
+                            : Math.abs(diff) > hourGapLimit(team.rules) / 2
                             ? 'bg-amber-50/60 text-amber-800 font-medium'
                             : 'bg-white group-hover:bg-slate-50 text-slate-500'
                         }`}

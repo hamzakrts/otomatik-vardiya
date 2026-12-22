@@ -225,6 +225,20 @@ export function getWorkAreaName(
   return workAreas.find((a) => a.id === areaId)?.name ?? '';
 }
 
+/**
+ * Overtime gap limit in hours. 0 means automatic: the hours of the longest shift
+ * (one shift's difference cannot be avoided when shifts are whole).
+ */
+export function hourGapLimit(rules: TeamRules): number {
+  if (rules.maxHourGap > 0) return rules.maxHourGap;
+  return Math.max(8, ...rules.shifts.map((s) => s.hours || 0));
+}
+
+/** "≤ 16s" or "otomatik (≤ 24s)" */
+export function hourGapText(rules: TeamRules): string {
+  return rules.maxHourGap > 0 ? `≤ ${rules.maxHourGap}s` : `otomatik (≤ ${hourGapLimit(rules)}s)`;
+}
+
 export function createDefaultRules(shiftCount = 2): TeamRules {
   return {
     shiftCount,

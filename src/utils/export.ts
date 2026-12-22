@@ -1,6 +1,6 @@
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
 import { formatMonthLabel } from './calendar';
-import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from './shifts';
+import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapText } from './shifts';
 
 function escapeCsvCell(val: string | number): string {
   const s = String(val ?? '');
@@ -229,7 +229,7 @@ export function downloadPrintableScheduleHtml(
     <button class="print-btn" onclick="window.print()">Yazdır / PDF Kaydet</button>
   </div>
   <h1>${escapeHtml(team.name)} — ${escapeHtml(monthLabel)} Aylık Çalışma Çizelgesi</h1>
-  <p class="meta">Zorunlu: ${summary.mandatoryMonthlyHours}s · Saat farkı: ${summary.spreadHours}s (Limit: ≤ ${team.rules.maxHourGap}s) · Ortalama: ${summary.averageHours}s · Aktif Çalışan: ${summary.activeCount}</p>
+  <p class="meta">Zorunlu: ${summary.mandatoryMonthlyHours}s · Fazla mesai farkı: ${summary.spreadHours}s (Limit: ${hourGapText(team.rules)}) · Ortalama: ${summary.averageHours}s · Aktif Çalışan: ${summary.activeCount}</p>
   <div class="legend">${legendItems}</div>
   <table>
     <thead>

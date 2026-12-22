@@ -30,6 +30,7 @@ import {
   QuickSettings,
   QuickShift,
 } from './quickList';
+import { hourGapLimit } from './shifts';
 
 export function getPrimaryNightShift(shifts: ShiftDefinition[]): ShiftDefinition | undefined {
   return shifts.find((s) => s.isNight) ?? shifts.find((s) => s.category === 'night');
@@ -432,7 +433,7 @@ export function computeScheduleStats(
       maxHours,
       spreadHours,
       averageHours,
-      isGapCompliant: spreadHours <= rules.maxHourGap,
+      isGapCompliant: spreadHours <= hourGapLimit(rules),
       minWeekendShifts,
       maxWeekendShifts,
       totalRequiredSlots,
@@ -642,6 +643,8 @@ export function generateFairSchedule(
     prevLast,
     maxAlternate: rules.maxConsecutiveAlternateNights >= 1 ? Math.floor(rules.maxConsecutiveAlternateNights) : null,
     maxDaysOff: rules.maxConsecutiveDaysOff >= 1 ? Math.floor(rules.maxConsecutiveDaysOff) : null,
+    // 0 = automatic (one longest shift)
+    maxOvertimeGap: rules.maxHourGap > 0 ? rules.maxHourGap : null,
   };
   const hooks: QuickEngineHooks = {
     days: engineDays,
@@ -745,9 +748,10 @@ export function generateFairSchedule(
   }
 
   const finalStats = computeScheduleStats(members, calendarDays, { cells, overrides: existingSchedule.overrides }, rules);
-  if (finalStats.summary.spreadHours > rules.maxHourGap) {
+  // The engine already reports an overtime gap above the limit, with its reason.
+  if (finalStats.summary.spreadHours > hourGapLimit(rules) && !warnings.some((w) => w.startsWith('Fazla mesai farkı'))) {
     warnings.push(
-      `Saat farkı ${finalStats.summary.spreadHours}s oldu (hedef: en fazla ${rules.maxHourGap}s). İzin boşlukları, kilitli hücreler veya personel sayısını gözden geçirebilirsiniz.`
+      `Fazla mesai farkı ${finalStats.summary.spreadHours} sa (${rules.maxHourGap > 0 ? 'sınır' : 'otomatik hedef'} ${hourGapLimit(rules)} sa). Neden: kilitli hücreler ya da çalışma alanı ataması sonrası saat değişti.`
     );
   }
 

@@ -100,6 +100,7 @@ interface Draft {
   maxAlternate: number | null;
   /** Üst üste en fazla boş gün (Nİ dahil); null = sınırsız */
   maxDaysOff: number | null;
+  maxOvertimeGap: number | null;
   /** Kısa ad / etiket per code (display and exports only; rules use the shift id) */
   shortNames: QuickShortNames;
   title: string;
@@ -128,6 +129,7 @@ function defaultDraft(): Draft {
     prevLastFromHistory: false,
     maxAlternate: null,
     maxDaysOff: null,
+    maxOvertimeGap: null,
     shortNames: {},
     title: 'Vardiya Listesi',
     manual: {},
@@ -169,6 +171,7 @@ function loadDraft(): Draft {
       if (!parsed.shortNames || typeof parsed.shortNames !== 'object') parsed.shortNames = {};
       if (typeof parsed.maxAlternate !== 'number' || !(parsed.maxAlternate >= 1)) parsed.maxAlternate = null;
       if (typeof parsed.maxDaysOff !== 'number' || !(parsed.maxDaysOff >= 1)) parsed.maxDaysOff = null;
+      if (typeof parsed.maxOvertimeGap !== 'number' || !(parsed.maxOvertimeGap > 0)) parsed.maxOvertimeGap = null;
       const fixed = periodFromStart(parsed.period, parsed.startDate || currentMonthRange().start);
       parsed.startDate = fixed.start;
       parsed.endDate = fixed.end;
@@ -234,8 +237,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       prevLast,
       maxAlternate: draft.maxAlternate,
       maxDaysOff: draft.maxDaysOff,
+      maxOvertimeGap: draft.maxOvertimeGap,
     };
-  }, [names, draft.period, draft.prevLast, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff]);
+  }, [names, draft.period, draft.prevLast, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff, draft.maxOvertimeGap]);
   const settingsKey = JSON.stringify(settings);
 
   // A generated list only stays on screen while its settings are unchanged.
@@ -363,6 +367,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       title: 'Örnek Vardiya Listesi',
       shortNames: {},
       maxDaysOff: null,
+      maxOvertimeGap: null,
       manual,
       matrixShown: true,
       result: res,
@@ -1019,6 +1024,29 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
             className={`${fieldCls} font-mono sm:max-w-[10rem]`}
             data-testid="quick-max-days-off"
             aria-label="Üst üste en fazla boş gün sayısı"
+          />
+        </label>
+
+        <label className="block sm:max-w-md">
+          <span className="text-sm font-medium text-slate-800">En fazla fazla mesai farkı (saat)</span>
+          <span className="block text-xs text-slate-500 mb-1">
+            Fazla mesai = çalışılan − zorunlu saat (izin ve rapor zorunlu saatten düşülür). Kişiler arasındaki fark bu sınıra çekilmeye
+            çalışılır. Boş bırakırsanız ya da 0 yazarsanız otomatik (esnek) çalışır: hedef en uzun bir vardiyanın saatidir.
+          </span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={200}
+            placeholder="Otomatik"
+            value={draft.maxOvertimeGap ?? ''}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              set('maxOvertimeGap', Number.isFinite(v) && v > 0 ? Math.min(200, v) : null);
+            }}
+            className={`${fieldCls} font-mono sm:max-w-[10rem]`}
+            data-testid="quick-max-ot-gap"
+            aria-label="En fazla fazla mesai farkı (saat)"
           />
         </label>
 

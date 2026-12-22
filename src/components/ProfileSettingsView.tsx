@@ -2,7 +2,7 @@ import { PERIOD_LABEL, PERIOD_QUESTION } from '../utils/periods';
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Edit3, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Team, TeamRules } from '../types';
-import { PROFESSION_OPTIONS } from '../utils/shifts';
+import { PROFESSION_OPTIONS, hourGapText } from '../utils/shifts';
 import { ShiftRulesEditor } from './ShiftRulesEditor';
 
 interface ProfileSettingsViewProps {
@@ -254,9 +254,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                   <dd className="font-semibold text-teal-800 text-right">{PERIOD_LABEL[team.rules.periodLength ?? 'month']}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100">
-                  <dt className="text-slate-500">En az – en çok çalışan saat farkı</dt>
+                  <dt className="text-slate-500">En fazla fazla mesai farkı</dt>
                   <dd className="font-mono font-semibold text-teal-800 text-right">
-                    En fazla {team.rules.maxHourGap} saat
+                    {hourGapText(team.rules)}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100">

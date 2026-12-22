@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowUpDown, CheckCircle2 } from 'lucide-react';
 import { FairnessSummary, MemberStats, Team } from '../types';
+import { hourGapLimit } from '../utils/shifts';
 
 interface FairnessViewProps {
   team: Team;
@@ -25,6 +26,7 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
   summary,
   onNavigateSettings,
 }) => {
+  const gapLimit = hourGapLimit(team.rules);
   const [sortKey, setSortKey] = useState<SortKey>('totalHours');
   const [sortDesc, setSortDesc] = useState(true);
 
@@ -50,15 +52,15 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
   const chartMax = useMemo(() => {
     const raw = Math.max(
       summary.maxHours,
-      summary.minHours + team.rules.maxHourGap,
+      summary.minHours + gapLimit,
       ...memberStats.map((s) => s.totalHours),
       160
     );
     return Math.ceil(raw / 20) * 20;
-  }, [summary, team.rules.maxHourGap, memberStats]);
+  }, [summary, gapLimit, memberStats]);
 
   const bandStartPct = (summary.minHours / chartMax) * 100;
-  const bandWidthPct = Math.min(100 - bandStartPct, (team.rules.maxHourGap / chartMax) * 100);
+  const bandWidthPct = Math.min(100 - bandStartPct, (gapLimit / chartMax) * 100);
   const avgPct = (summary.averageHours / chartMax) * 100;
 
   return (
@@ -85,7 +87,7 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
             >
               {summary.spreadHours} saat
             </strong>{' '}
-            (Sınır: en fazla <strong className="font-mono">{team.rules.maxHourGap} saat</strong>).
+            (Sınır: en fazla <strong className="font-mono">{gapLimit} saat</strong>).
             Yıllık izin günleri {team.rules.annualLeaveHoursPerDay}s çalışılmış sayılır; boşluk günleri 0s olarak hesaplanır.
           </p>
         </div>
@@ -126,7 +128,7 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
               Kişi Bazlı Aylık Saat Dağılımı
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Açık yeşil şerit +{team.rules.maxHourGap} saatlik izin verilen adalet bandını gösterir.
+              Açık yeşil şerit +{gapLimit} saatlik izin verilen adalet bandını gösterir.
             </p>
           </div>
           <button
@@ -155,7 +157,7 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
             {sortedStats.map((st) => {
               const pct = Math.min(100, (st.totalHours / chartMax) * 100);
               const inBand =
-                st.blankOffDays > 0 || st.totalHours <= summary.minHours + team.rules.maxHourGap;
+                st.blankOffDays > 0 || st.totalHours <= summary.minHours + gapLimit;
 
               return (
                 <div key={st.memberId} className="flex items-center">
@@ -275,7 +277,7 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
             <tbody className="divide-y divide-slate-200/80">
               {sortedStats.map((st) => {
                 const isOverCap =
-                  st.blankOffDays === 0 && st.totalHours > summary.minHours + team.rules.maxHourGap;
+                  st.blankOffDays === 0 && st.totalHours > summary.minHours + gapLimit;
 
                 return (
                   <tr key={st.memberId} className="hover:bg-slate-50/70">

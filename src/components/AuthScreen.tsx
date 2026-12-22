@@ -705,7 +705,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                             <label className="block">
                               <span className="text-xs font-medium text-slate-800 block">
-                                En az çalışanla en çok çalışan arasında en fazla kaç saat fark olsun?
+                                En fazla fazla mesai farkı (saat)
                               </span>
                               <div className="mt-1.5 flex items-center gap-2">
                                 <div className="relative flex-1">
@@ -713,9 +713,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                     type="number"
                                     min={0}
                                     max={72}
-                                    value={rules.maxHourGap}
+                                    value={rules.maxHourGap > 0 ? rules.maxHourGap : ''}
+                                    placeholder="Otomatik"
+                                    data-testid="setup-max-ot-gap"
+                                    aria-label="En fazla fazla mesai farkı (saat)"
                                     onChange={(e) => {
-                                      const val = Math.max(0, Math.min(72, Number(e.target.value) || 0));
+                                      const val = Math.max(0, Math.min(200, Number(e.target.value) || 0));
                                       setRules((prev) => ({ ...prev, maxHourGap: val }));
                                     }}
                                     className="w-full px-3 py-2 text-sm font-mono font-bold text-teal-900 tabular-nums bg-white border border-teal-300 rounded-lg pr-12 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
@@ -738,12 +741,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                       : 'bg-white text-slate-700 border-slate-200 hover:border-teal-400'
                                   }`}
                                 >
-                                  {preset}s
+                                  {preset === 0 ? 'Otomatik' : `${preset}s`}
                                 </button>
                               ))}
                             </div>
                             <span className="text-[11px] text-slate-500 block leading-snug">
-                              Çizelge bu saat farkı sınırına göre hazırlanır; dilerseniz sonraki adımda veya ayarlarda değiştirebilirsiniz.
+                              Fazla mesai = çalışılan − zorunlu saat (izin ve rapor düşülür). Dağıtım farkı bu sınıra çekmeye çalışır; tutmazsa nedeni yazılır. Boş ya da 0 = otomatik (esnek).
                             </span>
                           </div>
 

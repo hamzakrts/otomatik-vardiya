@@ -54,7 +54,7 @@ import {
   computeScheduleStats,
 } from './utils/scheduler';
 import { downloadPrintableScheduleHtml, downloadTeamScheduleCsv } from './utils/export';
-import { createDefaultRules, generateTeamCode, normalizeTeamCode } from './utils/shifts';
+import { createDefaultRules, generateTeamCode, hourGapLimit, normalizeTeamCode } from './utils/shifts';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   countMembers,
@@ -741,7 +741,7 @@ export default function App() {
       ? ' · Çalışanlar değişiklikleri siz paylaşana kadar eski listeyi görür.'
       : ' · Taslak olarak kaydedildi.';
 
-    if (gen.spread <= currentTeam.rules.maxHourGap) {
+    if (gen.spread <= hourGapLimit(currentTeam.rules)) {
       showToast(`${gen.rangeText} oluşturuldu · Saat farkı: ${gen.spread}s${gen.carryText}${draftNote}`, 'success');
     } else {
       showToast(
@@ -1949,7 +1949,7 @@ export default function App() {
                   setManagerView('schedule');
                   showToast(
                     `Ayarlar güncellendi ve ${gen.rangeText} yeniden oluşturuldu.${gen.carryText}`,
-                    gen.spread <= newRules.maxHourGap ? 'success' : 'warn'
+                    gen.spread <= hourGapLimit(newRules) ? 'success' : 'warn'
                   );
                 } else {
                   updateTeam(currentTeam.id, (t) => ({ ...t, rules: newRules }));

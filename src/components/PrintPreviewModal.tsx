@@ -1,7 +1,7 @@
 import React from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
-import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort } from '../utils/shifts';
+import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapText } from '../utils/shifts';
 
 interface PrintPreviewModalProps {
   team: Team;
@@ -101,7 +101,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                 {team.name} — {monthLabel} Aylık Çalışma Çizelgesi
               </h2>
               <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                Zorunlu: {summary.mandatoryMonthlyHours}s · Saat farkı: {summary.spreadHours}s (Limit: ≤ {team.rules.maxHourGap}s) · Ortalama: {summary.averageHours}s · Aktif çalışan: {summary.activeCount}
+                Zorunlu: {summary.mandatoryMonthlyHours}s · Fazla mesai farkı: {summary.spreadHours}s (Limit: {hourGapText(team.rules)}) · Ortalama: {summary.averageHours}s · Aktif çalışan: {summary.activeCount}
               </p>
             </div>
 

@@ -73,6 +73,8 @@ export interface QuickSettings {
   maxAlternate?: number | null;
   /** "En fazla kaç gün boş kalınabilir?" (Nİ dahil, üst üste) — 0 or empty = no limit */
   maxDaysOff?: number | null;
+  /** Largest allowed overtime gap between people, in hours (empty / 0 = automatic) */
+  maxOvertimeGap?: number | null;
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -319,6 +321,15 @@ interface PersonMix {
 export interface HoursContext {
   required: number[];
   hours: Record<string, number>;
+  /** Why the gap could not close, found by the engine */
+  reason?: string;
+}
+
+/** The overtime gap the engine aims for: the setting, or one longest shift when automatic. */
+export function overtimeGapTarget(settings: QuickSettings, hours: Record<string, number>): { target: number; set: boolean } {
+  const v = settings.maxOvertimeGap;
+  if (v != null && Number.isFinite(v) && v > 0) return { target: v, set: true };
+  return { target: Math.max(0, ...settings.shifts.map((x) => hours[x.id] ?? 0)), set: false };
 }
 
 /**
@@ -455,7 +466,8 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
     const ot = idx.map((p) => mix.overtime![p]);
     overtimeSpread = Math.round(spreadOf(ot) * 10) / 10;
     const byId = new Map(settings.shifts.map((x) => [x.id, x]));
-    const tol = Math.max(0, ...settings.shifts.map((x) => ctx.hours[x.id] ?? 0));
+    const gap = overtimeGapTarget(settings, ctx.hours);
+    const tol = gap.target;
     if (overtimeSpread > tol + 1e-9) {
       const hi = idx[ot.indexOf(Math.max(...ot))];
       const lo = idx[ot.indexOf(Math.min(...ot))];
@@ -466,13 +478,15 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
       const hasWork = cells[lo].some((c) => byId.has(c.code));
       const reason = !searched
         ? 'elle yapılan değişikliklerden sonra; “Yeniden oluştur” takaslarla kapatmayı dener'
+        : ctx.reason
+        ? ctx.reason
         : free === 0
         ? `${name(lo)} için boş gün kalmadı (${leave} gün izin/rapor/boş, ${nobetRest} gün nöbet çıkışı)`
         : !hasWork
         ? `${name(lo)} müsait günlerinde hiçbir vardiyaya yazılamıyor`
         : `${name(lo)} kişisinin kalan ${free} boş günü, sonraki gün kuralları, günaşırı / boş gün sınırları, 2. gün nöbet yasağı ya da günlük kişi sayıları nedeniyle başka birinin vardiyasıyla takas edilemiyor`;
       warnings.push(
-        `Fazla mesai farkı ${overtimeSpread} sa: en çok ${name(hi)} (${sign(mix.overtime[hi])} sa), en az ${name(lo)} (${sign(mix.overtime[lo])} sa). Neden: ${reason}.`
+        `Fazla mesai farkı ${overtimeSpread} sa (${gap.set ? 'sınır' : 'otomatik hedef'} ${tol} sa): en çok ${name(hi)} (${sign(mix.overtime[hi])} sa), en az ${name(lo)} (${sign(mix.overtime[lo])} sa). Neden: ${reason}.`
       );
     }
   }
@@ -665,6 +679,7 @@ export function validateQuickSettings(s: QuickSettings): string | null {
     if (sh.nextDay !== 'auto' && sh.nextDay !== 'off' && !ids.has(sh.nextDay)) return `${sh.label} için sonraki gün kuralı geçersiz.`;
   }
   if (s.maxDaysOff != null && (!Number.isFinite(s.maxDaysOff) || s.maxDaysOff < 0)) return 'Boş gün sınırı geçersiz.';
+  if (s.maxOvertimeGap != null && (!Number.isFinite(s.maxOvertimeGap) || s.maxOvertimeGap < 0)) return 'Fazla mesai farkı sınırı geçersiz.';
   if (s.shifts.every((x) => x.count === 0 && !x.weekendCount)) return 'En az bir vardiyada kişi sayısı 1 veya daha fazla olmalı.';
   return null;
 }
@@ -1024,7 +1039,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const totalMesai = () => st.reduce((a, x) => a + x.mesai, 0);
   // Work shares from owed hours (see hourShares); total hours stay fixed by the swaps.
   const shares = hourShares(required, worked.reduce((a, b) => a + b, 0), active);
-  const otTol = Math.max(0, ...shifts.map((x) => hoursOf(x.id)));
+  const gapGoal = overtimeGapTarget(settings, hours);
+  const otTol = gapGoal.target;
   const objective = () => {
     if (active.length === 0) return 0;
     const tD = totalDuty();
@@ -1075,7 +1091,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       60 * sumAlt + 8 * sumClose +
       (Number.isFinite(limitOff) ? 1500 * sumOff : 0) +
       40 * otDev +
-      150 * otGap
+      (gapGoal.set ? 300 : 150) * otGap
     );
   };
 
@@ -1429,6 +1445,122 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     if (!moved || metrics().altSpread > m0.altSpread) break;
   }
 
+  // 6) Overtime repair: while worked − owed differs by more than the target, move or swap
+  //    work from the person with the most overtime to the one with the least. Every move
+  //    goes through canTake / ruleOk (izin, rapor, next-day rules, day-2 ban, limits) and
+  //    must keep weekend, günaşırı, nöbet / mesai balance and free-day limits.
+  const otOf = (p: number) => worked[p] - required[p];
+  const otStats = () => {
+    let lo = Infinity, hi = -Infinity, dev = 0;
+    for (const p of active) { const o = otOf(p); lo = Math.min(lo, o); hi = Math.max(hi, o); }
+    const mean = active.reduce((a, p) => a + otOf(p), 0) / Math.max(1, active.length);
+    for (const p of active) dev += Math.abs(otOf(p) - mean);
+    return { spread: active.length ? hi - lo : 0, dev };
+  };
+  const slack = gapGoal.set ? 2 : 1;
+  const otMove = (apply: () => boolean, revert: () => void, who: number[]): boolean => {
+    const before = metrics();
+    const ob = otStats();
+    const saved = who.map((p) => st[p]);
+    if (!apply()) return false;
+    who.forEach(personStats);
+    const after = metrics();
+    const oa = otStats();
+    const lower = oa.spread < ob.spread - 1e-9 || (Math.abs(oa.spread - ob.spread) < 1e-9 && oa.dev < ob.dev - 1e-9);
+    const keeps =
+      after.wk <= Math.max(before.wk, 1) + 1e-9 &&
+      after.altSpread <= Math.max(before.altSpread, 1) &&
+      after.dSpread <= Math.max(before.dSpread, slack) + 1e-9 &&
+      after.mSpread <= Math.max(before.mSpread, slack) + 1e-9 &&
+      after.off <= before.off;
+    if (lower && keeps) {
+      best = objective();
+      return true;
+    }
+    revert();
+    who.forEach((p, i) => (st[p] = saved[i]));
+    return false;
+  };
+  const handoff = (p: number, q: number, d: number) => {
+    const c = code(p, d);
+    return {
+      apply: () => {
+        unplace(p, d);
+        if (!canTake(q, d, c)) {
+          place(p, d, c);
+          return false;
+        }
+        place(q, d, c);
+        return true;
+      },
+      revert: () => {
+        unplace(q, d);
+        place(p, d, c);
+      },
+    };
+  };
+  const otEnd = Date.now() + 1500;
+  for (let round = 0; round < 300 && otStats().spread > otTol + 1e-9 && Date.now() < otEnd; round++) {
+    const byOt = [...active].sort((a, b) => otOf(b) - otOf(a));
+    const his = byOt.filter((p) => otOf(p) >= otOf(byOt[0]) - 1e-9);
+    const los = [...byOt].reverse();
+    let moved = false;
+    outerO: for (const p of his) {
+      for (const q of los) {
+        if (q === p || otOf(q) >= otOf(p) - 1e-9 || Date.now() > otEnd) continue;
+        for (let d = 0; d < D; d++) {
+          if (!movable(p, d)) continue;
+          // hand p's shift to q, who is free that day
+          if (code(q, d) === '' && !isManual(q, d)) {
+            const mv = handoff(p, q, d);
+            if (otMove(mv.apply, mv.revert, [p, q])) { moved = true; break outerO; }
+          }
+          // swap days so that q gets the longer shift (keeps the day's coverage)
+          for (let to = d; to <= Math.min(D - 1, d + 2); to++) {
+            const mv = segmentSwap(p, q, d, to);
+            if (otMove(mv.apply, mv.revert, [p, q])) { moved = true; break outerO; }
+          }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  // Why the gap stays above the target, for the one-line warning.
+  let otReason: string | undefined;
+  if (otStats().spread > otTol + 1e-9 && active.length > 1) {
+    const lo = active.reduce((a, p) => (otOf(p) < otOf(a) ? p : a), active[0]);
+    const free: number[] = [];
+    for (let d = 0; d < D; d++) if (code(lo, d) === '' && !isManual(lo, d)) free.push(d);
+    const leave = cells[lo].filter((c) => UNAVAILABLE.includes(c.code)).length;
+    if (free.length === 0) {
+      otReason = `izin/rapor farkı, ${names[lo]} için boş gün kalmadı (${leave} gün izin/rapor/boş, ${cells[lo].filter((c) => c.code === 'Nİ').length} gün nöbet çıkışı)`;
+    } else {
+      const tally: Record<string, number> = {};
+      const add = (k: string) => (tally[k] = (tally[k] ?? 0) + 1);
+      for (const d of free) {
+        let any = false;
+        let why = '';
+        for (const sh of shifts) {
+          if (needOf(d, sh) <= 0) continue;
+          const c = sh.id;
+          if (!allowedAt(lo, d, c)) why ||= 'gün listesi / nöbet muafiyeti';
+          else if (boundaryBan(lo, d, c)) why ||= '2. gün nöbet yasağı';
+          else if (Number.isFinite(limitAlt) && isDutyShift(sh) && alternateRun(lo, d) > limitAlt) why ||= 'günaşırı sınırı';
+          else if (!canTake(lo, d, c)) why ||= 'sonraki gün kuralları';
+          else any = true;
+        }
+        add(any ? 'denge' : why || 'günlük kişi sayıları');
+      }
+      const parts = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+      const text = (k: string, n: number) =>
+        k === 'denge'
+          ? `${n} gün nöbet/mesai/günaşırı ±1 dengesi ya da hafta sonu dengesi bozulmadan takas yok`
+          : `${n} gün ${k}`;
+      otReason = `${names[lo]} kişisinin ${free.length} boş gününden ${parts.map(([k, n]) => text(k, n)).join(', ')}${leave > 0 ? `; ayrıca ${leave} gün izin/rapor farkı` : ''}`;
+    }
+  }
+
   // Report.
   const maxDev = wkMaxDev();
   const weekendWithinOne = wkSlots === 0 || maxDev <= 1 + 1e-9;
@@ -1445,7 +1577,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
 
   warnings.push(...boundaryWarnings(settings, cells, dates));
   warnings.push(...alternateWarnings(settings, cells, dates));
-  const report = balanceReport(settings, cells, dates, true, { required, hours });
+  const report = balanceReport(settings, cells, dates, true, { required, hours, reason: otReason });
   warnings.push(...report.warnings);
 
   const result: QuickListResult = {
