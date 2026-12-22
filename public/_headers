@@ -1,0 +1,33 @@
+# Cache rules for otomatikvardiya.com. Cloudflare Workers static assets read this file
+# from dist/ (Vite copies it from public/), so no dashboard setting is needed.
+
+# Everything not matched below: the page (/, /hizli-liste, … all served from
+# index.html), the service worker (sw.js, registerSW.js, workbox-*.js) and the app
+# manifest. No CDN layer may keep them (CDN-Cache-Control / Cloudflare-CDN-Cache-Control:
+# no-store); browsers ask again on every visit (no-cache) so a new release is seen at once.
+/*
+  Cache-Control: no-cache, must-revalidate
+  CDN-Cache-Control: no-store
+  Cloudflare-CDN-Cache-Control: no-store
+
+# Build files carry a content hash in their name. They are still revalidated rather than
+# kept for a year: during a rollout a missing file is answered with the page, and that
+# answer must never be stored under a script's name.
+/assets/*
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Icons and crawler files change rarely; a short browser cache is enough.
+/*.png
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
+  Cache-Control: public, max-age=3600
+
+/icon.svg
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
+  Cache-Control: public, max-age=3600
