@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
+  ChevronRight,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
@@ -8,17 +8,24 @@ import {
   Menu,
   MessageSquare,
   Users,
+  Wand2,
   Zap,
 } from 'lucide-react';
 import {
   FAQ_ITEMS,
   HERO_IMAGE,
+  PUBLIC_PAGE_LABEL,
+  PUBLIC_PAGE_PATHS,
+  PUBLIC_PAGE_SECTION,
   PublicPageId,
   SECTOR_GROUPS,
   TOPIC_ARTICLES,
   TopicArticle,
 } from '../data/publicContent';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AdSlot } from './AdSlot';
+import { ConsentBanner, openConsentSettings } from './ConsentBanner';
+import { QUICK_LIST_SAMPLE_FLAG } from '../utils/quickList';
 
 interface PublicSiteProps {
   page: PublicPageId;
@@ -98,6 +105,29 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  /** Real links (crawlable, open in a new tab) that navigate in place on a normal click. */
+  const linkProps = (target: PublicPageId) => ({
+    href: PUBLIC_PAGE_PATHS[target],
+    'aria-current': page === target ? ('page' as const) : undefined,
+    onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      go(target);
+    },
+  });
+
+  const isActive = (target: PublicPageId) =>
+    page === target || (target === 'topic-adalet' && page.startsWith('topic-') && page !== 'topic-sektorler');
+
+  const startSample = () => {
+    try {
+      sessionStorage.setItem(QUICK_LIST_SAMPLE_FLAG, '1');
+    } catch {
+      // ignore
+    }
+    go('hizli-liste');
+  };
+
   const openAuth = (mode: 'login' | 'register') => {
     setMenuOpen(false);
     onOpenAuth(mode);
@@ -129,52 +159,32 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200">
         <div className="max-w-[1200px] mx-auto px-4 md:px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-element Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => go('home')}
+          <a
+            {...linkProps('home')}
             className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             Otomatik <span className="text-teal-700">Vardiya</span>
-          </button>
+          </a>
 
           {/* Zone 2: 4 clean single-line text links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-            <button
-              type="button"
-              onClick={() => go('topic-adalet')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 ${
-                page === 'topic-adalet' ? 'text-teal-800 font-semibold' : ''
-              }`}
-            >
-              Özellikler
-            </button>
-            <button
-              type="button"
-              onClick={() => go('topic-sektorler')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 ${
-                page === 'topic-sektorler' ? 'text-teal-800 font-semibold' : ''
-              }`}
-            >
-              Sektörler
-            </button>
-            <button
-              type="button"
-              onClick={() => go('rehber')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 ${
-                page === 'rehber' ? 'text-teal-800 font-semibold' : ''
-              }`}
-            >
-              Rehber
-            </button>
-            <button
-              type="button"
-              onClick={() => go('hakkimizda')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 ${
-                page === 'hakkimizda' ? 'text-teal-800 font-semibold' : ''
-              }`}
-            >
-              Hakkımızda
-            </button>
+          <nav aria-label="Ana menü" className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            {([
+              ['hizli-liste', 'Hızlı Liste'],
+              ['topic-adalet', 'Özellikler'],
+              ['topic-sektorler', 'Sektörler'],
+              ['rehber', 'Rehber'],
+              ['hakkimizda', 'Hakkımızda'],
+            ] as [PublicPageId, string][]).map(([id, text]) => (
+              <a
+                key={id}
+                {...linkProps(id)}
+                className={`relative py-5 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 ${
+                  isActive(id) ? 'text-teal-800 font-semibold after:absolute after:left-0 after:right-0 after:bottom-0 after:h-0.5 after:bg-teal-700' : ''
+                }`}
+              >
+                {text}
+              </a>
+            ))}
           </nav>
 
           {/* Zone 3: Single expandable dropdown button requested by user */}
@@ -225,66 +235,35 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 </div>
 
                 <div className="px-2 space-y-0.5 text-sm text-slate-700">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('home')}
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 rounded-lg transition-colors"
-                  >
-                    Ana Sayfa
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('topic-sektorler')}
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 rounded-lg transition-colors"
-                  >
-                    Desteklenen Sektörler
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('rehber')}
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 rounded-lg transition-colors"
-                  >
-                    Kullanım Rehberi
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('hakkimizda')}
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 rounded-lg transition-colors"
-                  >
-                    Hakkımızda
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('iletisim')}
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 rounded-lg transition-colors"
-                  >
-                    İletişim
-                  </button>
+                  {(['home', 'hizli-liste', 'topic-adalet', 'topic-sektorler', 'rehber', 'hakkimizda', 'iletisim'] as PublicPageId[]).map((id) => (
+                    <a
+                      key={id}
+                      role="menuitem"
+                      {...linkProps(id)}
+                      className={`block w-full text-left px-3 py-2 rounded-lg transition-colors ${
+                        isActive(id) ? 'bg-teal-50 text-teal-900 font-semibold' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      {id === 'topic-adalet' ? 'Özellikler' : PUBLIC_PAGE_LABEL[id]}
+                    </a>
+                  ))}
                 </div>
 
                 <div className="px-2 pt-2 mt-1 border-t border-slate-100 space-y-0.5 text-xs text-slate-500">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('gizlilik')}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 hover:text-slate-800 rounded-lg transition-colors"
-                  >
-                    Gizlilik Politikası
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => go('kullanim')}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 hover:text-slate-800 rounded-lg transition-colors"
-                  >
-                    Kullanım Koşulları
-                  </button>
-                </div>
+                  <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Yasal</div>
+                  {(['gizlilik', 'kullanim'] as PublicPageId[]).map((id) => (
+                    <a
+                      key={id}
+                      role="menuitem"
+                      {...linkProps(id)}
+                      className={`block w-full text-left px-3 py-1.5 rounded-lg transition-colors ${
+                        isActive(id) ? 'bg-teal-50 text-teal-900 font-semibold' : 'hover:bg-slate-50 hover:text-slate-800'
+                      }`}
+                    >
+                      {PUBLIC_PAGE_LABEL[id]}
+                    </a>
+                  ))}
+                  </div>
               </div>
             )}
           </div>
@@ -292,52 +271,91 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       </header>
 
       <main className="flex-1">
+        {page !== 'home' && (
+          <nav aria-label="Sayfa yolu" className="bg-white border-b border-slate-200">
+            <ol className="max-w-[1200px] mx-auto px-4 md:px-6 py-2.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+              <li>
+                <a {...linkProps('home')} className="font-medium text-slate-600 hover:text-teal-800">
+                  Ana Sayfa
+                </a>
+              </li>
+              {PUBLIC_PAGE_SECTION[page] && (
+                <li className="inline-flex items-center gap-1">
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden />
+                  <span>{PUBLIC_PAGE_SECTION[page]}</span>
+                </li>
+              )}
+              <li className="inline-flex items-center gap-1 min-w-0">
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden />
+                <span aria-current="page" className="font-semibold text-teal-800 truncate">
+                  {PUBLIC_PAGE_LABEL[page]}
+                </span>
+              </li>
+            </ol>
+          </nav>
+        )}
+
         {page === 'hizli-liste' && quickListSlot}
 
         {/* HOME LANDING PAGE */}
         {page === 'home' && (
           <div>
-            {/* Intro + two lanes: account-free quick list or the team workspace */}
+            {/* One-sentence intro strip, then the two lanes side by side */}
             <section className="bg-gradient-to-b from-teal-50/80 to-white border-b border-slate-200">
-              <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-8 sm:py-10 space-y-6">
-                <p
-                  className="text-center font-semibold text-slate-900 leading-snug mx-auto max-w-[46ch]"
-                  style={{ fontSize: 'clamp(1.2rem, 2.4vw, 1.75rem)', textWrap: 'balance' }}
-                >
-                  İster tek tıkla liste oluştur, istersen ekip kurup aynı kurallarla her ay yeni liste yap.
+              <div className="bg-teal-800 text-white">
+                <p className="max-w-[1200px] mx-auto px-4 md:px-6 py-2.5 text-center text-sm font-medium" style={{ textWrap: 'balance' }}>
+                  Vardiya ve nöbet listesini hesapsız tek tıkla oluşturun ya da ekip kurup aynı kurallarla her dönem yeni liste çıkarın.
                 </p>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => go('hizli-liste')}
-                    className="group text-left bg-white border-2 border-teal-600 rounded-2xl p-5 sm:p-6 hover:shadow-md transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/25"
-                  >
+              </div>
+              <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-6 sm:py-8">
+                <div className="grid gap-4 md:grid-cols-2" data-testid="home-lanes">
+                  <div className="bg-white border-2 border-teal-600 rounded-2xl p-5 sm:p-6 flex flex-col">
                     <div className="flex items-center gap-2 text-teal-800">
                       <Zap className="w-5 h-5" />
-                      <span className="text-lg font-bold">Hızlı Liste Oluştur</span>
+                      <h2 className="text-lg font-bold">Hızlı Liste Oluştur</h2>
                     </div>
                     <p className="mt-2 text-sm text-slate-600">
-                      Hesap ve ekip gerekmez. İsimleri, tarih aralığını ve vardiya tiplerini yazın; adil listeyi hemen kopyalayın,
-                      yazdırın ya da tablo olarak indirin.
+                      Hesap ve ekip gerekmez. Kişileri, dönemi, vardiya saatlerini ve kişi sayılarını yazın; boş çizelgede izin ve
+                      raporları işaretleyin, adil listeyi tek tıkla doldurun.
                     </p>
-                    <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-teal-700 group-hover:bg-teal-800 px-4 py-2 rounded-lg">
-                      Hemen başla <ArrowRight className="w-4 h-4" />
-                    </span>
-                  </button>
-                  <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600" aria-label="Çıktı biçimleri">
+                      <span className="font-medium text-slate-700">Çıktı:</span>
+                      {['Kopyala', 'Yazdır', 'PDF', 'CSV'].map((f) => (
+                        <span key={f} className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200">
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="mt-auto pt-4 flex flex-wrap items-center gap-2">
+                      <a
+                        {...linkProps('hizli-liste')}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 px-4 py-2 rounded-lg"
+                      >
+                        Hemen başla <ArrowRight className="w-4 h-4" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={startSample}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 px-4 py-2 rounded-lg"
+                      >
+                        <Wand2 className="w-4 h-4" /> Örnek Veri ile Doldur
+                      </button>
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col">
                     <div className="flex items-center gap-2 text-slate-900">
                       <Users className="w-5 h-5 text-teal-700" />
-                      <span className="text-lg font-bold">Ekip Alanı</span>
+                      <h2 className="text-lg font-bold">Ekip Alanı</h2>
                     </div>
                     <p className="mt-2 text-sm text-slate-600">
-                      Ekip kodunuzla girin; kurallarınız saklansın, her ay aynı düzenle yeni liste çıkarın.
+                      Ekip kodunuzla girin; kurallarınız saklansın, her dönem aynı düzenle yeni liste çıkarın.
                     </p>
                     <ul className="mt-3 space-y-1 text-xs text-slate-600">
                       <li className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-teal-700" /> Ekip kodu ile ortak çalışma alanı</li>
                       <li className="flex items-center gap-1.5"><MessageSquare className="w-3.5 h-3.5 text-teal-700" /> Fotoğraflı ekip mesajlaşması</li>
                       <li className="flex items-center gap-1.5"><ClipboardList className="w-3.5 h-3.5 text-teal-700" /> Yöneticiye özel çetele ve dengeleme</li>
                     </ul>
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <div className="mt-auto pt-4 flex flex-wrap items-center gap-3">
                       <button
                         type="button"
                         onClick={() => openAuth('login')}
@@ -621,15 +639,6 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         {activeArticle && (
           <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-              <button
-                type="button"
-                onClick={() => go('home')}
-                className="inline-flex items-center gap-1 text-slate-600 hover:text-teal-800 font-medium"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Ana Sayfa
-              </button>
-              <span aria-hidden="true">/</span>
               <span>{activeArticle.kicker}</span>
               <span aria-hidden="true">·</span>
               <span>{activeArticle.readTime}</span>
@@ -718,96 +727,117 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 {TOPIC_ARTICLES.filter((t) => t.id !== activeArticle.id)
                   .slice(0, 4)
                   .map((rel) => (
-                    <button
+                    <a
                       key={rel.id}
-                      type="button"
-                      onClick={() => go(rel.id)}
-                      className="text-left p-4 bg-white border border-slate-200 hover:border-teal-400 rounded-lg transition-colors"
+                      {...linkProps(rel.id)}
+                      className="block text-left p-4 bg-white border border-slate-200 hover:border-teal-400 rounded-lg transition-colors"
                     >
                       <div className="text-[11px] text-slate-500">{rel.kicker}</div>
                       <div className="text-sm font-semibold text-slate-900 mt-1">{rel.title}</div>
-                    </button>
+                    </a>
                   ))}
               </div>
             </div>
+
+            <AdSlot slotName="article-bottom" />
           </article>
         )}
 
         {/* GUIDE PAGE */}
         {page === 'rehber' && (
           <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-teal-800"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Ana Sayfaya Dön
-            </button>
 
             <header className="space-y-3">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
-                Otomatik Vardiya Kullanım Rehberi
+                Otomatik Vardiya Rehberi
               </h1>
               <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Hem yönetici hem de çalışan hesapları için adım adım aylık vardiya ve izin planlama rehberi.
+                Hızlı liste ve ekip alanı için adım adım anlatım: dönem seçimi, kişi sayıları, ara vardiya, sonraki gün kuralı, boş çizelge ve elle düzenleme.
               </p>
             </header>
 
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-8">
               <section className="space-y-3">
-                <h2 className="text-xl font-bold text-slate-900">
-                  1. Yönetici hesabı açma ve ekip kurma
-                </h2>
+                <h2 className="text-xl font-bold text-slate-900">1. Hızlı liste: hesapsız ve ekipsiz</h2>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Sağ üstteki Menü butonundan “Ücretsiz Kaydol” seçeneğine tıklayıp Yönetici rolünü seçin. En az 8 karakterli bir şifre belirleyin, birim adınızı ve mesleğinizi seçin. İkinci adımda kaç farklı vardiya uygulanacağını (1–6 arası), her vardiyanın saat aralığını, hafta içi ve özel gün/bayram kişi sayılarını girin.
+                  Ana sayfadaki “Hızlı Liste Oluştur” kartından başlayın. Kişileri virgülle ya da alt alta yazın, ardından “Vardiya programınız kaç günlük olacak?” sorusuna 1 Hafta, 2 Hafta, 1 Ay veya 3 Ay yanıtını verin. Haftalık listeler her zaman Pazartesi başlar, Pazar biter; aylık listeler ayın 1’inden son gününe kadar yazılır.
                 </p>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Aynı adımda dinlenme düzeni, art arda nöbet sınırları ve ekip içi en yüksek saat farkı tercihinizi kurumunuzun işleyişine göre belirlersiniz. Bu ayarlar kurulumda bir kez sorulur; dilediğiniz zaman Profil ve Ayarlar ekranından güncellenebilir.
+                  Denemek isterseniz “Örnek Veri ile Doldur” düğmesi on kişilik bir ekip, örnek vardiyalar ve birkaç izin ile rapor gününü tek tıkla doldurup listeyi oluşturur.
                 </p>
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-xl font-bold text-slate-900">
-                  2. Çalışanların oturum koduyla katılması
-                </h2>
+                <h2 className="text-xl font-bold text-slate-900">2. Vardiyalar, kişi sayıları ve ara vardiya</h2>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Ekibiniz oluşturulduğunda size özel 6 haneli bir oturum kodu verilir. Çalışanlar kayıt olurken Çalışan seçeneğini işaretleyip bu kodu girdiğinde doğrudan ekibinize eklenir. Çalışanların ayrıca meslek seçmesine gerek yoktur; meslek bilgisi yalnızca yöneticinin profil ayarlarında görünür.
+                  Gündüz ve Gece vardiyaları için başlangıç ve bitiş saatini, ayrıca o vardiyada her gün kaç kişinin çalışacağını yazın. Ek bir vardiya gerekiyorsa “+ Ara Vardiya Ekle” düğmesine basın; eklenen her ara vardiya için saat aralığı ve kişi sayısı sorulur. Gerekmeyen ara vardiyayı çöp kutusu simgesiyle kaldırabilirsiniz.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Formun üstünde toplam günlük ihtiyaç görünür. Bu sayı kişi sayısından fazlaysa uyarı verilir; günlük ihtiyaç karşılanamayan günler liste oluşturulduktan sonra ayrıca belirtilir.
                 </p>
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-xl font-bold text-slate-900">
-                  3. Takvimden izin, boşluk ve nöbet talepleri
-                </h2>
+                <h2 className="text-xl font-bold text-slate-900">3. Sonraki gün kuralı</h2>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Çalışanlar kendi ekranlarındaki “Takvimden Talep Oluştur” butonuna basarak birden fazla gün seçer ve Seçimi Tamamla dedikten sonra Nöbet, Boşluk, Yıllık İzin veya Gündüz Çalışma seçeneklerinden birini işaretler. Yıllık izin ve boşluk talepleri tüm ekip içinde görünür; böylece çalışanlar çakışmaları önceden görür.
+                  Her vardiyanın altında “Sonraki gün için özel durum var mı?” sorusu bulunur. “Yok / Otomatik” seçilirse ertesi gün serbestçe dağıtılır. “Boş Gün” seçilirse o vardiyayı çalışan kişi ertesi gün boş kalır; gece nöbetinden sonra dinlenme günü böyle tanımlanır.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Listede tanımlı başka bir vardiyayı da seçebilirsiniz. Örneğin 16:00–00:00 (16-24) ara vardiyasından sonra ertesi gün 00:00–08:00 (24-08) vardiyası gelsin istiyorsanız ilk vardiyanın kuralına ikinci vardiyayı seçin; ikinci vardiyanın kuralını da “Boş Gün” yaparak zinciri tamamlayın. Kuralla yazılan hücreler çizelgede eğik yazıyla gösterilir.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Elle girdiğiniz izin ve rapor günleri her zaman korunur. Kural, elle girilmiş bir hücreyle çakışırsa liste yine oluşturulur ve çakışma uyarı olarak gösterilir.
                 </p>
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-xl font-bold text-slate-900">
-                  4. Otomatik dağıtım, idari izin ve paylaşım
-                </h2>
+                <h2 className="text-xl font-bold text-slate-900">4. Boş çizelge ve elle düzenleme</h2>
                 <p className="text-[15px] text-slate-700 leading-relaxed">
-                  Onaylanan talepler şablona işlenir ve Otomatik Dağıt butonuna basıldığında taslak çizelge üretilir. İhtiyaç duyduğunuzda çizelgedeki herhangi bir güne tıklayarak güne özel kişi sayısı veya idari izin tanımlayabilirsiniz. Düzenlemeniz bittiğinde “Çalışanlarla Paylaş” tuşuyla listeyi ekibe yayınlayabilir, isterseniz A4 yatay yazdırma veya CSV indirme yapabilirsiniz.
+                  “Boş Çizelgeyi Göster” ile önce boş tabloyu açın. Bir hücreye dokunduğunuzda İzin, Rapor, Boş, Not ya da tanımlı vardiyalardan birini seçebilirsiniz. Elle girilen hücreler küçük bir noktayla işaretlenir ve “Çizelgeyi Oluştur” ya da “Yeniden oluştur” dediğinizde değişmez.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  İzin, rapor ve not günleri kişinin zorunlu saatinden düşülür. Hafta sonu nöbetleri müsait günlere göre en fazla bir gün farkla dağıtılır; fazla çalışma sütunu her kişinin çalıştığı saatle zorunlu saati arasındaki farkı gösterir.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">5. Dönem geçişi</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Liste oluşturulduktan sonra “Sonraki dönemi hazırla” bağlantısı bir sonraki haftayı ya da ayı açar. Önceki dönemin son günü kuralı olan bir vardiyada çalışan kişiler otomatik seçilir; böylece pazar gecesi nöbet tutan kişi pazartesi, ayın son günü nöbet tutan kişi de ayın 1’inde boş kalır. Bu seçimleri isim düğmeleriyle değiştirebilirsiniz.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Hazır listeyi Kopyala ile Excel’e ya da mesaja yapıştırabilir, Yazdır / PDF ile A4 yatay çıktı alabilir, Tabloyu İndir ile CSV dosyası indirebilirsiniz.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">6. Ekip alanı: yönetici hesabı ve kurulum</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Menüden “Ücretsiz Kaydol” seçeneğiyle Yönetici rolünü seçin, birim adınızı ve mesleğinizi yazın. İkinci adımda dönem uzunluğunu, vardiya sayısını, her vardiyanın saatini ve hafta içi ile özel gün kişi sayılarını girersiniz. Dinlenme düzeni, art arda nöbet sınırı ve en yüksek saat farkı da bu adımda belirlenir; hepsi daha sonra Profil ve Ayarlar ekranından değiştirilebilir.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Ekibiniz oluşturulduğunda size altı haneli bir oturum kodu verilir. Çalışanlar kayıt olurken Çalışan seçeneğini işaretleyip bu kodu girerek ekibe katılır.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">7. Talepler, otomatik dağıtım ve paylaşım</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Çalışanlar “Takvimden Talep Oluştur” ile birden fazla gün seçip Nöbet, Boşluk, Yıllık İzin veya Gündüz Çalışma talebi gönderir. Onaylanan talepler çizelgeye kilitli olarak işlenir ve dağıtımda korunur.
+                </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Otomatik Dağıt düğmesi seçili dönemi kurallara göre doldurur. Günlere tıklayarak güne özel kişi sayısı ya da idari izin tanımlayabilir, bitince “Çalışanlarla Paylaş” ile listeyi ekibe yayınlayabilirsiniz. Ekip Mesajları sekmesinden fotoğraflı mesaj gönderebilir, Çetele ekranında yükü takip edebilirsiniz.
                 </p>
               </section>
             </div>
+
+            <AdSlot slotName="guide-bottom" />
           </article>
         )}
 
         {/* ABOUT PAGE */}
         {page === 'hakkimizda' && (
           <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-teal-800"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Ana Sayfaya Dön
-            </button>
 
             <header className="space-y-3">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
@@ -865,14 +895,6 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         {/* CONTACT PAGE */}
         {page === 'iletisim' && (
           <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-teal-800"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Ana Sayfaya Dön
-            </button>
 
             <header className="space-y-3">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
@@ -1006,14 +1028,6 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         {/* PRIVACY POLICY PAGE */}
         {page === 'gizlilik' && (
           <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-teal-800"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Ana Sayfaya Dön
-            </button>
 
             <header className="space-y-3">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
@@ -1053,6 +1067,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 <p>
                   Ziyaretçiler kişiselleştirilmiş reklam tercihlerini Google’ın Reklam Ayarları sayfasından yönetebilir veya tarayıcı ayarları üzerinden çerezleri devre dışı bırakabilir.
                 </p>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Sitemizi ilk ziyaretinizde bir çerez tercihi penceresi gösterilir. “Yalnızca Gerekli” seçerseniz reklam ve ölçüm çerezleri kullanılmaz; reklam gösterilirse kişiselleştirilmemiş olur. Tercihinizi alt bilgideki “Çerez Tercihleri” bağlantısından istediğiniz zaman değiştirebilirsiniz. Reklamlar yalnızca yazı ve rehber bölümlerinin altında gösterilir; çizelge, hücre ve düğmelerin içinde ya da yanında reklam yer almaz.
+                </p>
               </section>
 
               <section className="space-y-2">
@@ -1082,14 +1099,6 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         {/* TERMS OF USE PAGE */}
         {page === 'kullanim' && (
           <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-teal-800"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Ana Sayfaya Dön
-            </button>
 
             <header className="space-y-3">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
@@ -1137,38 +1146,43 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       <footer className="bg-white border-t border-slate-200 mt-auto">
         <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="space-y-1">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="text-base font-bold tracking-tight text-slate-900"
-            >
+            <a {...linkProps('home')} className="text-base font-bold tracking-tight text-slate-900">
               Otomatik <span className="text-teal-700">Vardiya</span>
-            </button>
+            </a>
             <p className="text-xs text-slate-500">
               Vardiyalı çalışılan tüm işyerleri için ücretsiz aylık nöbet ve vardiya planlayıcı.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-x-6 gap-y-2.5 sm:gap-x-5 sm:gap-y-2 text-xs text-slate-600">
-            <button type="button" onClick={() => go('topic-sektorler')} className="text-left hover:text-slate-900">
-              Sektörler
-            </button>
-            <button type="button" onClick={() => go('rehber')} className="text-left hover:text-slate-900">
-              Kullanım Rehberi
-            </button>
-            <button type="button" onClick={() => go('hakkimizda')} className="text-left hover:text-slate-900">
-              Hakkımızda
-            </button>
-            <button type="button" onClick={() => go('iletisim')} className="text-left hover:text-slate-900">
-              İletişim
-            </button>
-            <button type="button" onClick={() => go('gizlilik')} className="text-left hover:text-slate-900">
-              Gizlilik Politikası
-            </button>
-            <button type="button" onClick={() => go('kullanim')} className="text-left hover:text-slate-900">
-              Kullanım Koşulları
-            </button>
-          </div>
+          <nav aria-label="Alt menü" className="grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-2 text-xs text-slate-600">
+            <div className="space-y-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Araçlar</div>
+              {(['hizli-liste', 'rehber'] as PublicPageId[]).map((id) => (
+                <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
+                  {PUBLIC_PAGE_LABEL[id]}
+                </a>
+              ))}
+            </div>
+            <div className="space-y-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Kurumsal</div>
+              {(['topic-sektorler', 'hakkimizda', 'iletisim'] as PublicPageId[]).map((id) => (
+                <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
+                  {PUBLIC_PAGE_LABEL[id]}
+                </a>
+              ))}
+            </div>
+            <div className="space-y-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Yasal</div>
+              {(['gizlilik', 'kullanim'] as PublicPageId[]).map((id) => (
+                <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
+                  {PUBLIC_PAGE_LABEL[id]}
+                </a>
+              ))}
+              <button type="button" onClick={openConsentSettings} className="block text-left hover:text-slate-900">
+                Çerez Tercihleri
+              </button>
+            </div>
+          </nav>
         </div>
         <div className="border-t border-slate-100">
           <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-4 text-xs text-slate-500">
@@ -1176,6 +1190,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           </div>
         </div>
       </footer>
+      <ConsentBanner onOpenPrivacy={() => go('gizlilik')} />
     </div>
   );
 };

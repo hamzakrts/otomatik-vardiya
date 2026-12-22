@@ -3,10 +3,11 @@
  * Runs entirely in the browser; nothing is written to the database unless the
  * manager explicitly presses "Bu listeyi ekibe aktar".
  *
- * Flow: settings (names, dates, shift hours) → blank matrix → manual cells
- * (izin, rapor, notes, fixed shifts) → "Çizelgeyi Oluştur" fills the rest.
+ * Flow: settings (names, period, shifts with hours, daily headcount and a
+ * per-shift "next day" rule) → blank matrix → manual cells (izin, rapor, notes,
+ * fixed shifts) → "Çizelgeyi Oluştur" fills the rest.
  */
-import type { MonthSchedule, Team, TeamMember } from '../types';
+import type { MonthSchedule, ShiftDefinition, Team, TeamMember } from '../types';
 import {
   addDaysToDateStr,
   getCalendarBounds,
@@ -14,15 +15,32 @@ import {
   listSpecialDays,
   WEEKDAY_SHORT_TR,
 } from './calendar';
-import { calcHoursBetween } from './shifts';
 import { isWeekly, type SchedulePeriod } from './periods';
+import { calcHoursBetween } from './shifts';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
-/** G gündüz · N gece · A ara · Nİ gece sonrası dinlenme · Yİ izin · R rapor · B çalışmasın · NOT serbest not */
-export type QuickCode = '' | 'G' | 'N' | 'A' | 'Nİ' | 'Yİ' | 'R' | 'B' | 'NOT';
+/** Nİ vardiya sonrası boş gün · Yİ izin · R rapor · B çalışmasın · NOT serbest not */
+export type QuickSpecial = '' | 'Nİ' | 'Yİ' | 'R' | 'B' | 'NOT';
+/** A special code or a shift id (G, N, A, A2, …) */
+export type QuickCode = string;
+
+/** "Sonraki gün için özel durum": nothing, a free day, or a fixed shift */
+export type QuickNextDay = 'auto' | 'off' | string;
+
+export interface QuickShift {
+  /** G = gündüz, N = gece, A / A2 / A3… = ara vardiyalar */
+  id: string;
+  kind: 'day' | 'night' | 'mid';
+  label: string;
+  start: string;
+  end: string;
+  /** People needed every day */
+  count: number;
+  nextDay: QuickNextDay;
+}
 
 export interface QuickCell {
   code: QuickCode;
@@ -30,26 +48,22 @@ export interface QuickCell {
   note?: string;
   /** Entered by hand: kept as-is when the list is (re)generated */
   manual?: boolean;
+  /** Written by a previous day's "next day" rule; moves together with that shift */
+  forced?: boolean;
 }
 
 export interface QuickSettings {
   names: string[];
   startDate: string;
   endDate: string;
-  dayStart: string;
-  dayEnd: string;
-  nightStart: string;
-  nightEnd: string;
-  hasMid: boolean;
-  midStart: string;
-  midEnd: string;
   /** "Vardiya programınız kaç günlük olacak?" — weekly lists run Monday → Sunday */
   period?: SchedulePeriod;
+  shifts: QuickShift[];
   /**
-   * People who worked the night shift on the day before startDate (end of the
-   * previous list). They are kept free (nöbet izni) on the first day.
+   * Shift each person worked on the day before startDate (end of the previous list),
+   * so that shift's next-day rule applies to day 1.
    */
-  prevNight?: string[];
+  prevLast?: Record<string, string>;
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -67,9 +81,8 @@ export interface QuickDayInfo {
 
 export interface QuickSummaryRow {
   name: string;
-  day: number;
-  night: number;
-  mid: number;
+  /** Shift id → number of days */
+  counts: Record<string, number>;
   leaveDays: number;
   reportDays: number;
   weekendDuties: number;
@@ -87,7 +100,8 @@ export interface QuickListResult {
   days: QuickDayInfo[];
   /** cells[personIndex][dateIndex] */
   cells: QuickCell[][];
-  hours: { G: number; N: number; A: number };
+  /** Shift id → hours */
+  hours: Record<string, number>;
   summary: QuickSummaryRow[];
   weekendWithinOne: boolean;
   warnings: string[];
@@ -96,40 +110,166 @@ export interface QuickListResult {
 
 export const QUICK_LIST_MAX_DAYS = 93;
 export const QUICK_LIST_MAX_PEOPLE = 60;
-export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v2';
-export const QUICK_LIST_DRAFT_KEY = 'ov_quick_list_draft_v1';
+export const QUICK_LIST_MAX_MID = 6;
+export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v3';
+export const QUICK_LIST_DRAFT_KEY = 'ov_quick_list_draft_v2';
 export const QUICK_DAILY_HOURS = 8;
-/** Last-day night workers of lists made on this device, for the next period's day-1 rest. */
-export const QUICK_LIST_HISTORY_KEY = 'ov_quick_list_history_v1';
+/** Last-day shifts of lists made on this device, for the next period's day-1 rule. */
+export const QUICK_LIST_HISTORY_KEY = 'ov_quick_list_history_v2';
+/** Set by the home page's "Örnek Veri ile Doldur" button */
+export const QUICK_LIST_SAMPLE_FLAG = 'ov_quick_list_fill_sample';
+
+const SPECIAL_LABEL: Record<Exclude<QuickSpecial, ''>, string> = {
+  'Nİ': 'Boş gün (vardiya sonrası)',
+  'Yİ': 'İzin',
+  R: 'Rapor',
+  B: 'Boş (çalışmasın)',
+  NOT: 'Not',
+};
+const SPECIAL_SHORT: Record<Exclude<QuickSpecial, ''>, string> = {
+  'Nİ': 'Nİ',
+  'Yİ': 'İzin',
+  R: 'Rapor',
+  B: 'Boş',
+  NOT: 'Not',
+};
+const SPECIAL_COLOR: Record<QuickSpecial, { bg: string; fg: string }> = {
+  '': { bg: '#ffffff', fg: '#94a3b8' },
+  'Nİ': { bg: '#f1f5f9', fg: '#64748b' },
+  'Yİ': { bg: '#fef3c7', fg: '#78350f' },
+  R: { bg: '#ffedd5', fg: '#9a3412' },
+  B: { bg: '#ffe4e6', fg: '#9f1239' },
+  NOT: { bg: '#fae8ff', fg: '#701a75' },
+};
+const SHIFT_COLORS: Record<string, { bg: string; fg: string }> = {
+  G: { bg: '#e0f2fe', fg: '#0c4a6e' },
+  N: { bg: '#ede9fe', fg: '#4c1d95' },
+};
+const MID_COLORS = [
+  { bg: '#dcfce7', fg: '#14532d' },
+  { bg: '#cffafe', fg: '#164e63' },
+  { bg: '#fef9c3', fg: '#713f12' },
+  { bg: '#e0e7ff', fg: '#312e81' },
+  { bg: '#fce7f3', fg: '#831843' },
+  { bg: '#ecfccb', fg: '#365314' },
+];
+
+/** Days the person is excused: they do not owe hours and cannot be scheduled */
+const EXCUSED: QuickCode[] = ['Yİ', 'R', 'NOT'];
+const isSpecial = (c: QuickCode): c is QuickSpecial => c === '' || c in SPECIAL_LABEL;
+
+/* ------------------------------------------------------------------ */
+/* Shift helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+const lower = (s: string) => s.toLocaleLowerCase('tr-TR');
+
+export function defaultQuickShifts(peopleCount = 8): QuickShift[] {
+  const n = Math.max(3, peopleCount);
+  return [
+    { id: 'G', kind: 'day', label: 'Gündüz', start: '08:00', end: '16:00', count: Math.max(1, Math.round(n / 5)), nextDay: 'auto' },
+    { id: 'N', kind: 'night', label: 'Gece', start: '16:00', end: '08:00', count: Math.max(1, Math.round(n / 6)), nextDay: 'off' },
+  ];
+}
+
+/** New ara vardiya with the next free id (A, A2, A3…). */
+export function newMidShift(shifts: QuickShift[]): QuickShift | null {
+  const mids = shifts.filter((s) => s.kind === 'mid');
+  if (mids.length >= QUICK_LIST_MAX_MID) return null;
+  let i = 1;
+  const taken = new Set(shifts.map((s) => s.id));
+  while (taken.has(i === 1 ? 'A' : `A${i}`)) i++;
+  return {
+    id: i === 1 ? 'A' : `A${i}`,
+    kind: 'mid',
+    label: i === 1 ? 'Ara' : `Ara ${i}`,
+    start: '12:00',
+    end: '20:00',
+    count: 1,
+    nextDay: 'auto',
+  };
+}
+
+/** Removes a shift and resets rules that pointed at it. */
+export function removeShift(shifts: QuickShift[], id: string): QuickShift[] {
+  return shifts.filter((s) => s.id !== id).map((s) => (s.nextDay === id ? { ...s, nextDay: 'auto' } : s));
+}
+
+export function shiftHoursOf(s: Pick<QuickShift, 'start' | 'end'>): number {
+  return calcHoursBetween(s.start, s.end);
+}
+
+export function shiftTimeText(s: Pick<QuickShift, 'start' | 'end'>): string {
+  return `${s.start}–${s.end}`;
+}
+
+export function nextDayText(shifts: QuickShift[], rule: QuickNextDay): string {
+  if (rule === 'auto') return 'Yok / Otomatik';
+  if (rule === 'off') return 'Boş Gün';
+  const t = shifts.find((s) => s.id === rule);
+  return t ? `${t.label} (${shiftTimeText(t)})` : 'Yok / Otomatik';
+}
+
+export function codeLabel(shifts: QuickShift[], c: QuickCode): string {
+  if (c === '') return '';
+  if (isSpecial(c)) return SPECIAL_LABEL[c as Exclude<QuickSpecial, ''>];
+  const s = shifts.find((x) => x.id === c);
+  return s ? `${s.label} ${shiftTimeText(s)}` : c;
+}
+
+export function codeColor(shifts: QuickShift[], c: QuickCode): { bg: string; fg: string } {
+  if (isSpecial(c)) return SPECIAL_COLOR[c];
+  if (SHIFT_COLORS[c]) return SHIFT_COLORS[c];
+  const mids = shifts.filter((s) => s.kind === 'mid');
+  const i = Math.max(0, mids.findIndex((s) => s.id === c));
+  return MID_COLORS[i % MID_COLORS.length];
+}
+
+export function cellText(c: QuickCell): string {
+  if (c.code === 'NOT') return c.note || 'Not';
+  if (isSpecial(c.code)) return c.code === '' ? '' : SPECIAL_SHORT[c.code as Exclude<QuickSpecial, ''>];
+  return c.code;
+}
+
+/* ------------------------------------------------------------------ */
+/* Device history (previous period's last day)                         */
+/* ------------------------------------------------------------------ */
 
 interface QuickHistoryEntry {
   endDate: string;
-  night: string[];
+  /** name → shift id worked on the last day */
+  last: Record<string, string>;
 }
 
 function readHistory(): QuickHistoryEntry[] {
   try {
     const raw = localStorage.getItem(QUICK_LIST_HISTORY_KEY);
     const list = raw ? (JSON.parse(raw) as QuickHistoryEntry[]) : [];
-    return Array.isArray(list) ? list.filter((e) => e && typeof e.endDate === 'string' && Array.isArray(e.night)) : [];
+    return Array.isArray(list) ? list.filter((e) => e && typeof e.endDate === 'string' && e.last && typeof e.last === 'object') : [];
   } catch {
     return [];
   }
 }
 
-/** Names on the night shift on the list's last day. */
-export function lastDayNightNames(r: QuickListResult): string[] {
+/** Shift each person worked on the list's last day (only work shifts). */
+export function lastDayShifts(r: QuickListResult): Record<string, string> {
   const last = r.dates.length - 1;
-  if (last < 0) return [];
-  return r.settings.names.filter((_, p) => r.cells[p]?.[last]?.code === 'N');
+  const out: Record<string, string> = {};
+  if (last < 0) return out;
+  const ids = new Set(r.settings.shifts.map((s) => s.id));
+  r.settings.names.forEach((name, p) => {
+    const c = r.cells[p]?.[last]?.code;
+    if (c && ids.has(c)) out[name] = c;
+  });
+  return out;
 }
 
-/** Remembers who ended the list on a night shift (latest list per end date wins). */
+/** Remembers who worked which shift on the last day (latest list per end date wins). */
 export function rememberQuickList(r: QuickListResult): void {
   const endDate = r.dates[r.dates.length - 1];
   if (!endDate) return;
   const list = readHistory().filter((e) => e.endDate !== endDate);
-  list.push({ endDate, night: lastDayNightNames(r) });
+  list.push({ endDate, last: lastDayShifts(r) });
   list.sort((a, b) => a.endDate.localeCompare(b.endDate));
   try {
     localStorage.setItem(QUICK_LIST_HISTORY_KEY, JSON.stringify(list.slice(-24)));
@@ -138,60 +278,16 @@ export function rememberQuickList(r: QuickListResult): void {
   }
 }
 
-/** Night workers of a previous list that ended the day before `startDate`, if one is known. */
-export function nightBeforeFromHistory(startDate: string): string[] | null {
+/** Last-day shifts of a list made here that ended the day before `startDate`, if any. */
+export function lastDayFromHistory(startDate: string): Record<string, string> | null {
   const prev = addDaysToDateStr(startDate, -1);
   const hit = readHistory().find((e) => e.endDate === prev);
-  return hit ? hit.night : null;
+  return hit ? { ...hit.last } : null;
 }
-
-export const QUICK_CODE_LABEL: Record<QuickCode, string> = {
-  '': '',
-  G: 'Gündüz',
-  N: 'Gece',
-  A: 'Ara',
-  'Nİ': 'Gece sonrası dinlenme',
-  'Yİ': 'İzin',
-  R: 'Rapor',
-  B: 'Boş (çalışmasın)',
-  NOT: 'Not',
-};
-
-export const QUICK_CODE_SHORT: Record<QuickCode, string> = {
-  '': '',
-  G: 'G',
-  N: 'N',
-  A: 'A',
-  'Nİ': 'Nİ',
-  'Yİ': 'İzin',
-  R: 'Rapor',
-  B: 'Boş',
-  NOT: 'Not',
-};
-
-export const QUICK_CODE_COLOR: Record<QuickCode, { bg: string; fg: string }> = {
-  '': { bg: '#ffffff', fg: '#94a3b8' },
-  G: { bg: '#e0f2fe', fg: '#0c4a6e' },
-  N: { bg: '#ede9fe', fg: '#4c1d95' },
-  A: { bg: '#dcfce7', fg: '#14532d' },
-  'Nİ': { bg: '#f1f5f9', fg: '#64748b' },
-  'Yİ': { bg: '#fef3c7', fg: '#78350f' },
-  R: { bg: '#ffedd5', fg: '#9a3412' },
-  B: { bg: '#ffe4e6', fg: '#9f1239' },
-  NOT: { bg: '#fae8ff', fg: '#701a75' },
-};
-
-const WORK: QuickCode[] = ['G', 'N', 'A'];
-/** Days the person is excused: they do not owe hours and cannot be scheduled */
-const EXCUSED: QuickCode[] = ['Yİ', 'R', 'NOT'];
-
-export const isWorkCode = (c: QuickCode) => WORK.includes(c);
 
 /* ------------------------------------------------------------------ */
 /* Input helpers                                                       */
 /* ------------------------------------------------------------------ */
-
-const lower = (s: string) => s.toLocaleLowerCase('tr-TR');
 
 /** Splits names typed with commas or new lines; trims, removes blanks and duplicates. */
 export function parseNames(raw: string): string[] {
@@ -235,23 +331,17 @@ export function validateQuickSettings(s: QuickSettings): string | null {
     if (getWeekdayIndexFromDateStr(s.startDate) !== 0) return 'Haftalık liste Pazartesi günü başlamalı.';
     if (getWeekdayIndexFromDateStr(s.endDate) !== 6) return 'Haftalık liste Pazar günü bitmeli.';
   }
-  const times: [string, string][] = [
-    [s.dayStart, 'Gündüz başlangıç'],
-    [s.dayEnd, 'Gündüz bitiş'],
-    [s.nightStart, 'Gece başlangıç'],
-    [s.nightEnd, 'Gece bitiş'],
-  ];
-  if (s.hasMid) times.push([s.midStart, 'Ara vardiya başlangıç'], [s.midEnd, 'Ara vardiya bitiş']);
-  for (const [t, label] of times) if (!TIME_RE.test(t)) return `${label} saatini SS:DD biçiminde girin.`;
+  if (s.shifts.length === 0) return 'En az bir vardiya tanımlayın.';
+  const ids = new Set(s.shifts.map((x) => x.id));
+  for (const sh of s.shifts) {
+    if (!TIME_RE.test(sh.start) || !TIME_RE.test(sh.end)) return `${sh.label} saatlerini SS:DD biçiminde girin.`;
+    if (!Number.isInteger(sh.count) || sh.count < 0 || sh.count > QUICK_LIST_MAX_PEOPLE) {
+      return `${sh.label} için kişi sayısı 0 ile ${QUICK_LIST_MAX_PEOPLE} arasında olmalı.`;
+    }
+    if (sh.nextDay !== 'auto' && sh.nextDay !== 'off' && !ids.has(sh.nextDay)) return `${sh.label} için sonraki gün kuralı geçersiz.`;
+  }
+  if (s.shifts.every((x) => x.count === 0)) return 'En az bir vardiyada kişi sayısı 1 veya daha fazla olmalı.';
   return null;
-}
-
-export function shiftHours(s: QuickSettings): { G: number; N: number; A: number } {
-  return {
-    G: calcHoursBetween(s.dayStart, s.dayEnd),
-    N: calcHoursBetween(s.nightStart, s.nightEnd),
-    A: s.hasMid ? calcHoursBetween(s.midStart, s.midEnd) : 0,
-  };
 }
 
 const holidayCache = new Map<number, Map<string, { name: string; halfDay?: boolean }>>();
@@ -283,101 +373,139 @@ export function buildBlankCells(names: string[], dates: string[], manual: QuickM
 /* Generator                                                           */
 /* ------------------------------------------------------------------ */
 
-/** Daily headcount, scaled to team size; weekends/holidays run lighter. */
-export function dailyNeeds(n: number, day: QuickDayInfo, hasMid: boolean): { G: number; N: number; A: number } {
-  const N = Math.max(1, Math.round(n / 5));
-  const G = day.weekendLike ? Math.max(1, Math.round(n / 6)) : Math.max(1, Math.round(n / 5));
-  const A = hasMid && !day.weekendLike ? Math.max(1, Math.round(n / 8)) : 0;
-  return { G, N, A };
-}
+const MAX_CHAIN = 4;
 
 export function generateQuickList(settings: QuickSettings, manual: QuickManualMap): QuickListResult {
   const names = settings.names;
   const n = names.length;
+  const shifts = settings.shifts;
+  const byId = new Map(shifts.map((s) => [s.id, s]));
   const dates = listDates(settings.startDate, settings.endDate);
   const days = dates.map(dayInfo);
   const D = dates.length;
-  const hours = shiftHours(settings);
-  const hoursOf = (c: QuickCode) => (c === 'G' ? hours.G : c === 'N' ? hours.N : c === 'A' ? hours.A : 0);
+  const hours: Record<string, number> = Object.fromEntries(shifts.map((s) => [s.id, shiftHoursOf(s)]));
+  const isWork = (c: QuickCode) => byId.has(c);
+  const hoursOf = (c: QuickCode) => hours[c] ?? 0;
+  const label = (c: QuickCode) => byId.get(c)?.label ?? codeLabel(shifts, c);
   const warnings: string[] = [];
 
   const cells: QuickCell[][] = buildBlankCells(names, dates, manual).map((row) => row.map((c) => ({ ...c })));
   const isManual = (p: number, d: number) => Boolean(cells[p][d].manual);
+  const isForced = (p: number, d: number) => Boolean(cells[p][d].forced);
   const code = (p: number, d: number): QuickCode => (d >= 0 && d < D ? cells[p][d].code : '');
-  const setAuto = (p: number, d: number, c: QuickCode) => {
-    cells[p][d] = { code: c };
+
+  // Running totals
+  const worked = names.map(() => 0);
+  const counts = names.map(() => Object.fromEntries(shifts.map((s) => [s.id, 0])) as Record<string, number>);
+  const wkDuties = names.map(() => 0);
+  const addWork = (p: number, d: number, c: QuickCode, sign = 1) => {
+    if (!isWork(c)) return;
+    worked[p] += sign * hoursOf(c);
+    counts[p][c] += sign;
+    if (days[d].weekendLike) wkDuties[p] += sign;
+  };
+  for (let p = 0; p < n; p++) for (let d = 0; d < D; d++) addWork(p, d, code(p, d));
+
+  /** Writes the next-day rule of shift `c` (worked on day d) into day d+1, following chains. */
+  const applyRule = (p: number, d: number, c: QuickCode, depth = 0, conflicts?: string[]) => {
+    const rule = byId.get(c)?.nextDay ?? 'auto';
+    const t = d + 1;
+    if (rule === 'auto' || t < 0 || t >= D || depth > MAX_CHAIN) return;
+    const next = cells[p][t];
+    if (next.manual) {
+      const clash = rule === 'off' ? isWork(next.code) : isWork(next.code) && next.code !== rule;
+      if (clash && conflicts) {
+        conflicts.push(
+          `${names[p]}: ${fmt(dates[t])} için "${label(c)}" sonrası ${rule === 'off' ? 'boş gün' : `"${label(rule)}"`} gerekiyor, ancak elle "${label(next.code)}" girilmiş.`
+        );
+      }
+      return;
+    }
+    if (rule === 'off') {
+      if (next.code === '' || next.forced) cells[p][t] = { code: 'Nİ', forced: true };
+      return;
+    }
+    if (next.code !== '' && !next.forced) return;
+    if (next.forced && isWork(next.code)) return; // already chained
+    cells[p][t] = { code: rule, forced: true };
+    addWork(p, t, rule);
+    applyRule(p, t, rule, depth + 1, conflicts);
   };
 
-  // Nöbet izni on day 1 for whoever worked the last night of the previous list.
-  const prevNight = new Set((settings.prevNight ?? []).map(lower));
-  for (let p = 0; p < n; p++) {
-    if (!prevNight.has(lower(names[p])) || D === 0) continue;
-    const first = cells[p][0];
-    if (!first.manual) setAuto(p, 0, 'Nİ');
-    else if (isWorkCode(first.code)) {
-      warnings.push(`${names[p]}: önceki dönemin son günü gece çalıştığı için ${fmt(dates[0])} boş kalmalı, ancak elle vardiya yazılmış.`);
+  /** Removes what shift `c` on day d wrote into the following days. */
+  const clearRule = (p: number, d: number, c: QuickCode, depth = 0) => {
+    const rule = byId.get(c)?.nextDay ?? 'auto';
+    const t = d + 1;
+    if (rule === 'auto' || t >= D || depth > MAX_CHAIN) return;
+    const next = cells[p][t];
+    if (!next.forced) return;
+    if (isWork(next.code)) {
+      clearRule(p, t, next.code, depth + 1);
+      addWork(p, t, next.code, -1);
     }
-  }
+    cells[p][t] = { code: '' };
+  };
 
-  // Rest day after every hand-entered night shift.
+  // Rules from hand-entered shifts, and from the previous period's last day.
+  const conflicts: string[] = [];
+  const prevLast = settings.prevLast ?? {};
+  const prevByLower = new Map(Object.entries(prevLast).map(([k, v]) => [lower(k), v]));
   for (let p = 0; p < n; p++) {
-    for (let d = 0; d < D; d++) {
-      if (code(p, d) !== 'N' || d + 1 >= D) continue;
-      const next = cells[p][d + 1];
-      if (!next.manual) setAuto(p, d + 1, 'Nİ');
-      else if (isWorkCode(next.code)) {
-        warnings.push(`${names[p]}: ${fmt(dates[d + 1])} gece sonrası olmasına rağmen elle vardiya yazılmış; gece sonrası gün boş bırakılmalı.`);
-      }
-    }
+    const carried = prevByLower.get(lower(names[p]));
+    if (carried && isWork(carried)) applyRule(p, -1, carried, 0, conflicts);
+    for (let d = 0; d < D; d++) if (isManual(p, d) && isWork(code(p, d))) applyRule(p, d, code(p, d), 0, conflicts);
   }
+  warnings.push(...conflicts.map((w) => w.replace(/^(.+?): (\d\d\.\d\d\.\d{4}) için/, (m, who, date) => (date === fmt(dates[0]) && prevByLower.has(lower(who)) ? `${who}: önceki dönemin son günü nedeniyle ${date} için` : m))));
 
   // Hours owed: weekday hours minus excused days (izin, rapor, not).
   const required = names.map((_, p) =>
     days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0)
   );
-  const worked = names.map(() => 0);
-  const counts = names.map(() => ({ G: 0, N: 0, A: 0 }));
-  const wkDuties = names.map(() => 0);
-  const addWork = (p: number, d: number, c: QuickCode, sign = 1) => {
-    worked[p] += sign * hoursOf(c);
-    if (c === 'G' || c === 'N' || c === 'A') counts[p][c] += sign;
-    if (days[d].weekendLike) wkDuties[p] += sign;
-  };
-  for (let p = 0; p < n; p++) for (let d = 0; d < D; d++) if (isWorkCode(code(p, d))) addWork(p, d, code(p, d));
 
   // Weekend balance target: share of weekend slots by available weekend days.
-  const needs = days.map((day) => dailyNeeds(n, day, settings.hasMid));
+  const dailyTotal = shifts.reduce((a, s) => a + s.count, 0);
   const wkAvail = names.map((_, p) =>
     days.reduce((acc, day, d) => acc + (day.weekendLike && !['Yİ', 'R', 'NOT', 'B'].includes(code(p, d)) ? 1 : 0), 0)
   );
-  const wkSlots = days.reduce((acc, day, d) => acc + (day.weekendLike ? needs[d].G + needs[d].N + needs[d].A : 0), 0);
+  const wkSlots = days.reduce((acc, day) => acc + (day.weekendLike ? dailyTotal : 0), 0);
   const sumAvail = wkAvail.reduce((a, b) => a + b, 0);
   const wkTarget = wkAvail.map((a) => (sumAvail > 0 ? (wkSlots * a) / sumAvail : 0));
 
-  /** Free for a new shift on day d (and, for nights, the next day can become rest). */
-  const canTake = (p: number, d: number, c: QuickCode) => {
-    if (code(p, d) !== '') return false;
-    if (code(p, d - 1) === 'N') return false;
-    if (c === 'N' && d + 1 < D) {
-      const next = cells[p][d + 1];
-      if (next.manual && isWorkCode(next.code)) return false;
-      if (!next.manual && next.code !== '' && next.code !== 'Nİ') return false;
-    }
-    return true;
+  /** Can person p start shift c on day d, including what its next-day rule needs? */
+  const canTake = (p: number, d: number, c: QuickCode, depth = 0): boolean => {
+    const cur = cells[p][d];
+    if (cur.code !== '' || cur.manual) return false;
+    const rule = byId.get(c)?.nextDay ?? 'auto';
+    const t = d + 1;
+    if (rule === 'auto' || t >= D) return true;
+    const next = cells[p][t];
+    if (rule === 'off') return next.manual ? !isWork(next.code) : next.code === '';
+    if (next.manual) return next.code === rule;
+    if (depth >= MAX_CHAIN) return next.code === '';
+    return canTake(p, t, rule, depth + 1);
   };
   const place = (p: number, d: number, c: QuickCode) => {
-    setAuto(p, d, c);
+    cells[p][d] = { code: c };
     addWork(p, d, c);
-    if (c === 'N' && d + 1 < D && !cells[p][d + 1].manual) setAuto(p, d + 1, 'Nİ');
+    applyRule(p, d, c);
   };
   const unplace = (p: number, d: number) => {
     const c = code(p, d);
+    clearRule(p, d, c);
     addWork(p, d, c, -1);
-    setAuto(p, d, '');
-    if (c === 'N' && d + 1 < D && !cells[p][d + 1].manual && cells[p][d + 1].code === 'Nİ') setAuto(p, d + 1, '');
+    cells[p][d] = { code: '' };
+  };
+  /** Hours a shift brings including the shifts its rule chains in. */
+  const chainHours = (c: QuickCode, depth = 0): number => {
+    const rule = byId.get(c)?.nextDay ?? 'auto';
+    return hoursOf(c) + (rule !== 'auto' && rule !== 'off' && depth < MAX_CHAIN ? chainHours(rule, depth + 1) : 0);
   };
 
   const progressOf = (d: number) => (d + 1) / D;
+  const weightOf = (c: QuickCode) => {
+    const s = byId.get(c);
+    return s?.kind === 'night' ? 25 : s?.kind === 'mid' ? 20 : 3;
+  };
   const score = (p: number, d: number, c: QuickCode) => {
     const day = days[d];
     let s = 0;
@@ -387,29 +515,35 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     }
     // Stay close to owed hours along the way.
     s += (worked[p] - required[p] * progressOf(d)) * 2;
-    if (c === 'N') s += counts[p].N * 25;
-    if (c === 'A') s += counts[p].A * 20;
-    if (c === 'G') s += counts[p].G * 3;
+    s += counts[p][c] * weightOf(c);
     return s + ((p + d) % n) * 0.01;
   };
 
-  // 1) Daily coverage, nights first.
+  // 1) Daily coverage: shifts with a next-day rule first (they constrain most), nights before days.
+  const fillOrder = [...shifts].sort(
+    (a, b) =>
+      Number(a.nextDay === 'auto') - Number(b.nextDay === 'auto') ||
+      Number(a.kind !== 'night') - Number(b.kind !== 'night') ||
+      shifts.indexOf(a) - shifts.indexOf(b)
+  );
   for (let d = 0; d < D; d++) {
-    for (const c of ['N', 'G', 'A'] as const) {
-      const need = needs[d][c];
-      let have = cells.reduce((acc, row) => acc + (row[d].code === c ? 1 : 0), 0);
+    for (const sh of fillOrder) {
+      const need = sh.count;
+      let have = cells.reduce((acc, row) => acc + (row[d].code === sh.id ? 1 : 0), 0);
       while (have < need) {
-        const pool = names.map((_, p) => p).filter((p) => canTake(p, d, c));
+        const pool = names.map((_, p) => p).filter((p) => canTake(p, d, sh.id));
         if (pool.length === 0) {
-          warnings.push(`${fmt(dates[d])}: ${QUICK_CODE_LABEL[c]} için yeterli kişi yok (${have}/${need}).`);
+          warnings.push(`${fmt(dates[d])}: ${sh.label} için yeterli kişi yok (${have}/${need}).`);
           break;
         }
-        pool.sort((a, b) => score(a, d, c) - score(b, d, c));
-        place(pool[0], d, c);
+        pool.sort((a, b) => score(a, d, sh.id) - score(b, d, sh.id));
+        place(pool[0], d, sh.id);
         have += 1;
       }
     }
   }
+
+  const movable = (p: number, d: number) => isWork(code(p, d)) && !isManual(p, d) && !isForced(p, d);
 
   // 2) Weekend balance: move weekend shifts from over-target to under-target people.
   const wkMaxDev = () => Math.max(0, ...names.map((_, p) => (wkAvail[p] > 0 ? Math.abs(wkDuties[p] - wkTarget[p]) : 0)));
@@ -424,16 +558,22 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       for (const rc of receivers) {
         if (dn === rc || rel(dn) - rel(rc) <= 1 + 1e-9) continue;
         for (let d = 0; d < D; d++) {
-          if (!days[d].weekendLike) continue;
+          if (!days[d].weekendLike || !movable(dn, d)) continue;
           const c = code(dn, d);
-          if (!isWorkCode(c) || isManual(dn, d)) continue;
           if (!canTake(rc, d, c)) continue;
+          const before = rel(dn) - rel(rc);
           unplace(dn, d);
           if (!canTake(rc, d, c)) {
             place(dn, d, c);
             continue;
           }
           place(rc, d, c);
+          if (rel(dn) - rel(rc) >= before) {
+            // chained weekend days moved too and made it worse: undo
+            unplace(rc, d);
+            place(dn, d, c);
+            continue;
+          }
           moved = true;
           break outer;
         }
@@ -443,6 +583,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   }
 
   // 3) Even out overtime: move weekday shifts from the most to the least overworked person.
+  const minHours = Math.min(...shifts.map((s) => hoursOf(s.id)).filter((h) => h > 0), QUICK_DAILY_HOURS);
   const ot = (p: number) => worked[p] - required[p];
   for (let iter = 0; iter < 800; iter++) {
     const order = names.map((_, p) => p).sort((a, b) => ot(b) - ot(a));
@@ -451,43 +592,25 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       for (const lo of [...order].reverse()) {
         if (hi === lo) continue;
         const gap = ot(hi) - ot(lo);
-        if (gap <= hours.G + 1e-9) break;
-        for (const c of ['N', 'G', 'A'] as const) {
-          const h = hoursOf(c);
+        if (gap <= minHours + 1e-9) break;
+        for (const sh of shifts) {
+          const h = chainHours(sh.id);
           // Only moves that shrink the gap.
           if (h <= 0 || h >= gap) continue;
           for (let d = 0; d < D; d++) {
-            if (days[d].weekendLike || code(hi, d) !== c || isManual(hi, d)) continue;
+            if (days[d].weekendLike || code(hi, d) !== sh.id || !movable(hi, d)) continue;
             unplace(hi, d);
-            if (canTake(lo, d, c)) {
-              place(lo, d, c);
+            if (canTake(lo, d, sh.id)) {
+              place(lo, d, sh.id);
               moved = true;
               break outer2;
             }
-            place(hi, d, c);
+            place(hi, d, sh.id);
           }
         }
       }
     }
     if (!moved) break;
-  }
-
-  // 4) Top up owed hours with weekday day shifts, least-covered days first.
-  const coverage = (d: number) => cells.reduce((acc, row) => acc + (isWorkCode(row[d].code) ? 1 : 0), 0);
-  for (let round = 0; round < D; round++) {
-    let changed = false;
-    const order = names.map((_, p) => p).sort((a, b) => worked[a] - required[a] - (worked[b] - required[b]));
-    for (const p of order) {
-      if (required[p] - worked[p] < hours.G * 0.75) continue;
-      const candidates = days
-        .map((day, d) => ({ day, d }))
-        .filter(({ day, d }) => !day.weekendLike && day.requiredHours > 0 && canTake(p, d, 'G'))
-        .sort((a, b) => coverage(a.d) - coverage(b.d) || a.d - b.d);
-      if (candidates.length === 0) continue;
-      place(p, candidates[0].d, 'G');
-      changed = true;
-    }
-    if (!changed) break;
   }
 
   // Report.
@@ -500,40 +623,73 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   }
   names.forEach((name, p) => {
     if (wkAvail[p] > 0 && wkDuties[p] === 0 && wkSlots > 0) {
-      warnings.push(`${name}: müsait hafta sonu günleri olduğu hâlde hafta sonu nöbeti yazılamadı (gece sonrası dinlenme ve elle girilen hücreler nedeniyle).`);
+      warnings.push(`${name}: müsait hafta sonu günleri olduğu hâlde hafta sonu nöbeti yazılamadı (sonraki gün kuralları ve elle girilen hücreler nedeniyle).`);
     }
   });
 
-  const summary: QuickSummaryRow[] = names.map((name, p) => {
-    const row = cells[p];
-    return {
-      name,
-      day: counts[p].G,
-      night: counts[p].N,
-      mid: counts[p].A,
-      leaveDays: row.filter((c) => c.code === 'Yİ' || c.code === 'NOT').length,
-      reportDays: row.filter((c) => c.code === 'R').length,
-      weekendDuties: wkDuties[p],
-      weekendAvailable: wkAvail[p],
-      weekendTarget: Math.round(wkTarget[p] * 10) / 10,
-      workedHours: Math.round(worked[p] * 10) / 10,
-      requiredHours: Math.round(required[p] * 10) / 10,
-      overtime: Math.round((worked[p] - required[p]) * 10) / 10,
-    };
-  });
-
-  return {
+  const result: QuickListResult = {
     settings: { ...settings },
     dates,
     days,
     cells,
     hours,
-    summary,
+    summary: [],
     weekendWithinOne,
     warnings: Array.from(new Set(warnings)).slice(0, 25),
     createdAt: new Date().toISOString(),
   };
+  result.summary = buildSummary(result, required, wkAvail, wkTarget);
+  return result;
 }
+
+function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[], wkTarget?: number[]): QuickSummaryRow[] {
+  const ids = r.settings.shifts.map((s) => s.id);
+  return r.settings.names.map((name, p) => {
+    const row = r.cells[p];
+    const counts = Object.fromEntries(ids.map((id) => [id, row.filter((c) => c.code === id).length])) as Record<string, number>;
+    const worked = row.reduce((a, c) => a + (r.hours[c.code] ?? 0), 0);
+    const req = required ? required[p] : r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) ? 0 : day.requiredHours), 0);
+    const prev = r.summary[p];
+    return {
+      name,
+      counts,
+      leaveDays: row.filter((c) => c.code === 'Yİ' || c.code === 'NOT').length,
+      reportDays: row.filter((c) => c.code === 'R').length,
+      weekendDuties: row.filter((c, d) => r.days[d].weekendLike && ids.includes(c.code)).length,
+      weekendAvailable: wkAvail ? wkAvail[p] : prev?.weekendAvailable ?? 0,
+      weekendTarget: wkTarget ? Math.round(wkTarget[p] * 10) / 10 : prev?.weekendTarget ?? 0,
+      workedHours: Math.round(worked * 10) / 10,
+      requiredHours: Math.round(req * 10) / 10,
+      overtime: Math.round((worked - req) * 10) / 10,
+    };
+  });
+}
+
+/** Warnings for cells that break a shift's next-day rule (after hand edits). */
+function ruleViolations(r: QuickListResult, cells: QuickCell[][]): string[] {
+  const shifts = r.settings.shifts;
+  const byId = new Map(shifts.map((s) => [s.id, s]));
+  const out: string[] = [];
+  const check = (name: string, c: QuickCode, next: QuickCell | undefined, date: string) => {
+    const rule = byId.get(c)?.nextDay ?? 'auto';
+    if (!next || rule === 'auto') return;
+    if (rule === 'off' && byId.has(next.code)) {
+      out.push(`${name}: ${fmt(date)} "${byId.get(c)!.label}" sonrası boş gün olmalı, ancak "${byId.get(next.code)!.label}" yazılmış.`);
+    } else if (rule !== 'off' && byId.has(next.code) && next.code !== rule) {
+      out.push(`${name}: ${fmt(date)} "${byId.get(c)!.label}" sonrası "${byId.get(rule)?.label}" olmalı, ancak "${byId.get(next.code)!.label}" yazılmış.`);
+    }
+  };
+  const prev = new Map(Object.entries(r.settings.prevLast ?? {}).map(([k, v]) => [lower(k), v]));
+  cells.forEach((row, p) => {
+    const name = r.settings.names[p];
+    const carried = prev.get(lower(name));
+    if (carried) check(name, carried, row[0], r.dates[0]);
+    row.forEach((c, d) => check(name, c.code, row[d + 1], r.dates[d + 1]));
+  });
+  return out;
+}
+
+const RULE_WARNING = /sonrası (boş gün|".+") (olmalı|gerekiyor)/;
 
 /**
  * Applies hand edits made after generation and recomputes the summary
@@ -545,42 +701,13 @@ export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): 
     row.map((c, d) => {
       const m = manual[names[p]]?.[r.dates[d]];
       if (m) return m;
-      return c.manual ? { code: '' as QuickCode } : c; // manual entry removed → empty until regenerated
+      return c.manual ? { code: '' } : c; // manual entry removed → empty until regenerated
     })
   );
-  const hoursOf = (c: QuickCode) => (c === 'G' ? r.hours.G : c === 'N' ? r.hours.N : c === 'A' ? r.hours.A : 0);
-  const warnings = r.warnings.filter((w) => !w.includes('gece sonrası olmasına rağmen') && !w.includes('önceki dönemin son günü'));
-  const prevNight = new Set((r.settings.prevNight ?? []).map(lower));
-  cells.forEach((row, p) => {
-    if (prevNight.has(lower(names[p])) && row.length > 0 && isWorkCode(row[0].code)) {
-      warnings.unshift(`${names[p]}: önceki dönemin son günü gece çalıştığı için ${fmt(r.dates[0])} boş kalmalı, ancak vardiya yazılmış.`);
-    }
-  });
-  cells.forEach((row, p) =>
-    row.forEach((c, d) => {
-      if (c.code === 'N' && d + 1 < row.length && isWorkCode(row[d + 1].code)) {
-        warnings.unshift(`${names[p]}: ${fmt(r.dates[d + 1])} gece sonrası olmasına rağmen vardiya yazılmış; gece sonrası gün boş bırakılmalı.`);
-      }
-    })
-  );
-  const summary = r.summary.map((s, p) => {
-    const row = cells[p];
-    const worked = row.reduce((a, c) => a + hoursOf(c.code), 0);
-    const required = r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) ? 0 : day.requiredHours), 0);
-    return {
-      ...s,
-      day: row.filter((c) => c.code === 'G').length,
-      night: row.filter((c) => c.code === 'N').length,
-      mid: row.filter((c) => c.code === 'A').length,
-      leaveDays: row.filter((c) => c.code === 'Yİ' || c.code === 'NOT').length,
-      reportDays: row.filter((c) => c.code === 'R').length,
-      weekendDuties: row.filter((c, d) => r.days[d].weekendLike && isWorkCode(c.code)).length,
-      workedHours: Math.round(worked * 10) / 10,
-      requiredHours: Math.round(required * 10) / 10,
-      overtime: Math.round((worked - required) * 10) / 10,
-    };
-  });
-  return { ...r, cells, summary, warnings: Array.from(new Set(warnings)) };
+  const next: QuickListResult = { ...r, cells };
+  next.summary = buildSummary(next);
+  const warnings = [...ruleViolations(r, cells), ...r.warnings.filter((w) => !RULE_WARNING.test(w))];
+  return { ...next, warnings: Array.from(new Set(warnings)) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -600,21 +727,17 @@ export function weekdayShort(dateStr: string): string {
   return WEEKDAY_SHORT_TR[getWeekdayIndexFromDateStr(dateStr)];
 }
 
-export function cellText(c: QuickCell): string {
-  return c.code === 'NOT' ? c.note || 'Not' : QUICK_CODE_SHORT[c.code];
-}
-
 export function formatSigned(v: number): string {
   return v > 0 ? `+${v}` : String(v);
 }
 
-const SUMMARY_HEAD = ['Gündüz', 'Gece', 'Ara', 'İzin', 'Rapor', 'H.sonu', 'Çalışılan saat', 'Zorunlu saat', 'Fazla çalışma'];
+export function summaryHead(r: QuickListResult): string[] {
+  return [...r.settings.shifts.map((s) => s.label), 'İzin', 'Rapor', 'H.sonu', 'Çalışılan saat', 'Zorunlu saat', 'Fazla çalışma'];
+}
 
-function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
+export function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
   return [
-    String(s.day),
-    String(s.night),
-    r.settings.hasMid ? String(s.mid) : '-',
+    ...r.settings.shifts.map((sh) => String(s.counts[sh.id] ?? 0)),
     String(s.leaveDays),
     String(s.reportDays),
     String(s.weekendDuties),
@@ -626,7 +749,7 @@ function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
 
 /** Tab-separated text: pastes straight into Excel, Google Sheets or a message. */
 export function quickListToTsv(r: QuickListResult): string {
-  const header = ['Ad Soyad', ...r.dates.map((d) => `${formatQuickDate(d)} ${weekdayShort(d)}`), ...SUMMARY_HEAD];
+  const header = ['Ad Soyad', ...r.dates.map((d) => `${formatQuickDate(d)} ${weekdayShort(d)}`), ...summaryHead(r)];
   const rows = r.settings.names.map((name, p) => [name, ...r.cells[p].map(cellText), ...summaryValues(r, r.summary[p])]);
   return [header, ...rows].map((row) => row.join('\t')).join('\n');
 }
@@ -647,27 +770,34 @@ function esc(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function shiftLegend(r: QuickListResult): string {
-  const s = r.settings;
-  const parts = [
-    `G = Gündüz ${s.dayStart}–${s.dayEnd} (${r.hours.G} sa)`,
-    `N = Gece ${s.nightStart}–${s.nightEnd} (${r.hours.N} sa)`,
-  ];
-  if (s.hasMid) parts.push(`A = Ara ${s.midStart}–${s.midEnd} (${r.hours.A} sa)`);
-  parts.push('Nİ = Gece sonrası dinlenme');
+export function shiftLegendFor(shifts: QuickShift[]): string {
+  const parts = shifts.map((s) => {
+    const rule = s.nextDay === 'auto' ? '' : `, ertesi gün ${s.nextDay === 'off' ? 'boş' : byLabel(shifts, s.nextDay)}`;
+    return `${s.id} = ${s.label} ${shiftTimeText(s)} (${shiftHoursOf(s)} sa, ${s.count} kişi${rule})`;
+  });
+  parts.push('Nİ = Vardiya sonrası boş gün');
   return parts.join(' · ');
+}
+const byLabel = (shifts: QuickShift[], id: string) => shifts.find((s) => s.id === id)?.label ?? id;
+
+export function shiftLegend(r: QuickListResult): string {
+  return shiftLegendFor(r.settings.shifts);
 }
 
 /** Standalone printable page (landscape A4); the browser's print dialog can save it as PDF. */
 export function quickListToPrintableHtml(r: QuickListResult, title: string): string {
+  const shifts = r.settings.shifts;
   const head = r.dates
     .map((d, i) => `<th class="${r.days[i].weekendLike ? 'wk' : ''}">${esc(formatQuickDate(d))}<br><span>${esc(weekdayShort(d))}</span></th>`)
     .join('');
-  const sumHead = SUMMARY_HEAD.map((h) => `<th class="sum">${esc(h)}</th>`).join('');
+  const sumHead = summaryHead(r).map((h) => `<th class="sum">${esc(h)}</th>`).join('');
   const body = r.settings.names
     .map((name, p) => {
       const cells = r.cells[p]
-        .map((c) => `<td style="background:${QUICK_CODE_COLOR[c.code].bg};color:${QUICK_CODE_COLOR[c.code].fg}">${esc(cellText(c))}</td>`)
+        .map((c) => {
+          const col = codeColor(shifts, c.code);
+          return `<td style="background:${col.bg};color:${col.fg}">${esc(cellText(c))}</td>`;
+        })
         .join('');
       const sums = summaryValues(r, r.summary[p]).map((v) => `<td class="sum">${esc(v)}</td>`).join('');
       return `<tr><th class="name">${esc(name)}</th>${cells}${sums}</tr>`;
@@ -699,7 +829,7 @@ export interface QuickImportPlan {
   memberIdByName: Record<string, string>;
   newMembers: TeamMember[];
   /** quick code -> team cell code */
-  codeMap: Record<QuickCode, string>;
+  codeMap: Record<string, string>;
   typeNotes: string[];
   monthKeys: string[];
 }
@@ -720,28 +850,25 @@ export function planQuickListImport(r: QuickListResult, team: Team): QuickImport
     }
   });
 
-  const shifts = team.rules.shifts;
+  const teamShifts = team.rules.shifts;
   const typeNotes: string[] = [];
-  const day = shifts.find((s) => !s.isNight && (s.category === 'day' || lower(s.name).includes('gündüz'))) ?? shifts.find((s) => !s.isNight);
-  const night = shifts.find((s) => s.isNight);
-  const mid =
-    shifts.find((s) => !s.isNight && s.id !== day?.id && /ara/.test(lower(s.name))) ?? shifts.find((s) => !s.isNight && s.id !== day?.id);
-  if (!day) typeNotes.push('Ekipte gündüz vardiyası yok; gündüz günleri boş bırakılacak.');
-  if (!night) typeNotes.push('Ekipte gece vardiyası yok; gece günleri boş bırakılacak.');
-  if (r.settings.hasMid && !mid) typeNotes.push(`Ekipte ara vardiya yok; ara günler "${day?.name ?? 'gündüz'}" olarak yazılacak.`);
-  if (r.cells.some((row) => row.some((c) => c.code === 'NOT'))) typeNotes.push('Not yazılan günler ekipte yıllık izin (Yİ) olarak işaretlenecek.');
+  const day = teamShifts.find((s) => !s.isNight && (s.category === 'day' || lower(s.name).includes('gündüz'))) ?? teamShifts.find((s) => !s.isNight);
+  const night = teamShifts.find((s) => s.isNight);
+  const sameTime = (q: QuickShift) => teamShifts.find((s) => s.startTime === q.start && s.endTime === q.end);
+  const midFallback =
+    teamShifts.find((s) => !s.isNight && s.id !== day?.id && /ara/.test(lower(s.name))) ?? teamShifts.find((s) => !s.isNight && s.id !== day?.id);
 
-  const codeMap: Record<QuickCode, string> = {
-    '': '',
-    G: day?.id ?? '',
-    N: night?.id ?? '',
-    A: mid?.id ?? day?.id ?? '',
-    'Nİ': 'Nİ',
-    'Yİ': 'Yİ',
-    R: 'R',
-    B: 'B',
-    NOT: 'Yİ',
-  };
+  const codeMap: Record<string, string> = { '': '', 'Nİ': 'Nİ', 'Yİ': 'Yİ', R: 'R', B: 'B', NOT: 'Yİ' };
+  for (const q of r.settings.shifts) {
+    let target: ShiftDefinition | undefined;
+    if (q.kind === 'day') target = day;
+    else if (q.kind === 'night') target = night;
+    else target = sameTime(q) ?? midFallback ?? day;
+    codeMap[q.id] = target?.id ?? '';
+    if (!target) typeNotes.push(`Ekipte "${q.label}" karşılığı vardiya yok; bu günler boş bırakılacak.`);
+    else if (q.kind === 'mid' && target.id === day?.id) typeNotes.push(`Ekipte "${q.label}" karşılığı yok; bu günler "${day?.name ?? 'gündüz'}" olarak yazılacak.`);
+  }
+  if (r.cells.some((row) => row.some((c) => c.code === 'NOT'))) typeNotes.push('Not yazılan günler ekipte yıllık izin (Yİ) olarak işaretlenecek.');
   const monthKeys = Array.from(new Set(r.dates.map((d) => d.slice(0, 7))));
   return { memberIdByName, newMembers, codeMap, typeNotes, monthKeys };
 }
@@ -757,11 +884,52 @@ export function applyQuickListImport(r: QuickListResult, team: Team, plan: Quick
     r.settings.names.forEach((name, pi) => {
       const mid = plan.memberIdByName[name];
       const qc = r.cells[pi][di];
-      const code = plan.codeMap[qc.code];
+      const code = plan.codeMap[qc.code] ?? '';
       const locked = Boolean(qc.manual) || ['Yİ', 'R', 'B'].includes(code);
       cells[mid] = { ...(cells[mid] ?? {}), [dayNum]: { code, locked, source: 'manual' } };
     });
     schedules[mk] = { ...base, cells };
   });
   return { ...team, members: [...team.members, ...plan.newMembers], schedules };
+}
+
+/* ------------------------------------------------------------------ */
+/* Sample data ("Örnek Veri ile Doldur")                               */
+/* ------------------------------------------------------------------ */
+
+export const SAMPLE_NAMES = [
+  'Ayşe Yılmaz',
+  'Mehmet Kaya',
+  'Selin Arslan',
+  'Caner Koç',
+  'Merve Çelik',
+  'Emre Yıldız',
+  'Burcu Aksoy',
+  'Gökhan Kurt',
+  'Elif Şahin',
+  'Murat Demir',
+];
+
+/** Sample shifts: day, night (next day free), and an evening shift followed by a night-only shift. */
+export function sampleShifts(): QuickShift[] {
+  return [
+    { id: 'G', kind: 'day', label: 'Gündüz', start: '08:00', end: '16:00', count: 2, nextDay: 'auto' },
+    { id: 'N', kind: 'night', label: 'Gece', start: '16:00', end: '08:00', count: 1, nextDay: 'off' },
+    { id: 'A', kind: 'mid', label: 'Ara', start: '16:00', end: '00:00', count: 1, nextDay: 'A2' },
+    { id: 'A2', kind: 'mid', label: 'Ara 2', start: '00:00', end: '08:00', count: 1, nextDay: 'off' },
+  ];
+}
+
+/** A few hand entries (izin, rapor, not) inside the given dates. */
+export function sampleManual(names: string[], dates: string[]): QuickManualMap {
+  const pick = (i: number) => dates[Math.min(dates.length - 1, i)];
+  const m: QuickManualMap = {};
+  const put = (name: string, d: string, cell: QuickCell) => {
+    if (!d) return;
+    m[name] = { ...(m[name] ?? {}), [d]: { ...cell, manual: true } };
+  };
+  if (names[0]) [2, 3, 4].forEach((i) => put(names[0], pick(i), { code: 'Yİ' }));
+  if (names[1]) put(names[1], pick(6), { code: 'R' });
+  if (names[2]) put(names[2], pick(9), { code: 'NOT', note: 'Eğitim' });
+  return m;
 }

@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarDays,
   Check,
   CheckCircle2,
   Copy,
   Download,
   Eraser,
+  Plus,
   Printer,
   Sparkles,
+  Trash2,
   Upload,
+  Wand2,
   X,
   Zap,
 } from 'lucide-react';
@@ -18,19 +20,24 @@ import { getCalendarBounds } from '../utils/calendar';
 import {
   buildBlankCells,
   cellText,
+  codeColor,
+  codeLabel,
   dayInfo,
+  defaultQuickShifts,
   formatQuickDate,
   formatSigned,
   generateQuickList,
-  lastDayNightNames,
-  nightBeforeFromHistory,
-  rememberQuickList,
+  lastDayFromHistory,
+  lastDayShifts,
   listDates,
+  newMidShift,
+  nextDayText,
   parseNames,
-  QUICK_CODE_COLOR,
-  QUICK_CODE_LABEL,
   QUICK_DAILY_HOURS,
   QUICK_LIST_DRAFT_KEY,
+  QUICK_LIST_MAX_MID,
+  QUICK_LIST_MAX_PEOPLE,
+  QUICK_LIST_SAMPLE_FLAG,
   QuickCell,
   QuickCode,
   quickListToCsvBlob,
@@ -39,9 +46,16 @@ import {
   QuickListResult,
   QuickManualMap,
   QuickSettings,
+  QuickShift,
   refreshQuickResult,
-  shiftHours,
-  shiftLegend,
+  rememberQuickList,
+  removeShift,
+  SAMPLE_NAMES,
+  sampleManual,
+  sampleShifts,
+  shiftHoursOf,
+  shiftLegendFor,
+  shiftTimeText,
   validateQuickSettings,
   weekdayShort,
 } from '../utils/quickList';
@@ -57,8 +71,6 @@ import {
 } from '../utils/periods';
 
 interface QuickListPageProps {
-  /** Shown as a back link on the public site */
-  onBack?: () => void;
   /** Called only when the user presses "Bu listeyi ekibe aktar" */
   onExportToTeam: (result: QuickListResult) => void;
   /** Explains what the export button does in this context */
@@ -70,17 +82,11 @@ interface Draft {
   period: SchedulePeriod;
   startDate: string;
   endDate: string;
-  /** Worked the night before the first day → nöbet izni on day 1 */
-  prevNight: string[];
-  /** prevNight was filled from a list made earlier on this device */
-  prevNightFromHistory: boolean;
-  dayStart: string;
-  dayEnd: string;
-  nightStart: string;
-  nightEnd: string;
-  hasMid: boolean;
-  midStart: string;
-  midEnd: string;
+  shifts: QuickShift[];
+  /** name → shift worked on the day before the first day (previous list's last day) */
+  prevLast: Record<string, string>;
+  /** prevLast was filled from a list made earlier on this device */
+  prevLastFromHistory: boolean;
   title: string;
   manual: QuickManualMap;
   matrixShown: boolean;
@@ -102,15 +108,9 @@ function defaultDraft(): Draft {
     period: 'month',
     startDate: r.start,
     endDate: r.end,
-    prevNight: [],
-    prevNightFromHistory: false,
-    dayStart: '08:00',
-    dayEnd: '16:00',
-    nightStart: '16:00',
-    nightEnd: '08:00',
-    hasMid: false,
-    midStart: '10:00',
-    midEnd: '18:00',
+    shifts: defaultQuickShifts(),
+    prevLast: {},
+    prevLastFromHistory: false,
     title: 'Vardiya Listesi',
     manual: {},
     matrixShown: false,
@@ -118,14 +118,36 @@ function defaultDraft(): Draft {
   };
 }
 
+const TIME_OK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Older drafts (fixed Gündüz/Gece/Ara fields) become a shift list. */
+function migrateOldDraft(old: Record<string, unknown>): Partial<Draft> {
+  const t = (k: string, fb: string) => (typeof old[k] === 'string' && TIME_OK.test(old[k] as string) ? (old[k] as string) : fb);
+  const shifts = defaultQuickShifts(parseNames(String(old.namesRaw ?? '')).length || 8);
+  shifts[0] = { ...shifts[0], start: t('dayStart', '08:00'), end: t('dayEnd', '16:00') };
+  shifts[1] = { ...shifts[1], start: t('nightStart', '16:00'), end: t('nightEnd', '08:00') };
+  if (old.hasMid) shifts.push({ ...newMidShift(shifts)!, start: t('midStart', '10:00'), end: t('midEnd', '18:00') });
+  return {
+    namesRaw: String(old.namesRaw ?? ''),
+    title: typeof old.title === 'string' ? old.title : 'Vardiya Listesi',
+    period: isSchedulePeriod(old.period) ? old.period : 'month',
+    startDate: typeof old.startDate === 'string' ? old.startDate : undefined,
+    manual: (old.manual as QuickManualMap) ?? {},
+    shifts,
+  };
+}
+
 function loadDraft(): Draft {
   try {
     const raw = localStorage.getItem(QUICK_LIST_DRAFT_KEY);
-    if (raw) {
-      const parsed = { ...defaultDraft(), ...(JSON.parse(raw) as Partial<Draft>) };
-      if (parsed.result && !parsed.result.settings) parsed.result = null;
+    const oldRaw = raw ? null : localStorage.getItem('ov_quick_list_draft_v1');
+    const source: Partial<Draft> | null = raw ? (JSON.parse(raw) as Partial<Draft>) : oldRaw ? migrateOldDraft(JSON.parse(oldRaw)) : null;
+    if (source) {
+      const parsed: Draft = { ...defaultDraft(), ...Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined)) };
+      if (parsed.result && !Array.isArray(parsed.result.settings?.shifts)) parsed.result = null;
       if (!isSchedulePeriod(parsed.period)) parsed.period = 'month';
-      if (!Array.isArray(parsed.prevNight)) parsed.prevNight = [];
+      if (!Array.isArray(parsed.shifts) || parsed.shifts.length === 0) parsed.shifts = defaultQuickShifts();
+      if (!parsed.prevLast || typeof parsed.prevLast !== 'object') parsed.prevLast = {};
       const fixed = periodFromStart(parsed.period, parsed.startDate || currentMonthRange().start);
       parsed.startDate = fixed.start;
       parsed.endDate = fixed.end;
@@ -144,16 +166,13 @@ const addDay = (d: string, delta: number) => {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 };
 
-const EDIT_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
+const SPECIAL_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
   { code: 'Yİ', label: 'İzin', hint: 'Çalışmaz, o günün saati borcundan düşülür' },
   { code: 'R', label: 'Rapor', hint: 'Çalışmaz, o günün saati borcundan düşülür' },
   { code: 'B', label: 'Boş', hint: 'Bu gün vardiya yazılmasın' },
-  { code: 'G', label: 'Gündüz', hint: 'Bu vardiya sabit kalsın' },
-  { code: 'N', label: 'Gece', hint: 'Ertesi gün otomatik boş kalır' },
-  { code: 'A', label: 'Ara', hint: 'Ara vardiya sabit kalsın' },
 ];
 
-export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportToTeam, exportHint }) => {
+export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, exportHint }) => {
   const bounds = getCalendarBounds();
   const [draft, setDraft] = useState<Draft>(loadDraft);
   const [error, setError] = useState('');
@@ -181,64 +200,94 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
   }, [draft.namesRaw]);
 
   const names = useMemo(() => parseNames(draft.namesRaw), [draft.namesRaw]);
-  const settings: QuickSettings = useMemo(
-    () => ({
+  const settings: QuickSettings = useMemo(() => {
+    const prevLast = Object.fromEntries(
+      Object.entries(draft.prevLast).filter(([n, id]) => names.includes(n) && draft.shifts.some((s) => s.id === id && s.nextDay !== 'auto'))
+    );
+    return {
       names,
       startDate: draft.startDate,
       endDate: draft.endDate,
       period: draft.period,
-      prevNight: draft.prevNight.filter((p) => names.includes(p)),
-      dayStart: draft.dayStart,
-      dayEnd: draft.dayEnd,
-      nightStart: draft.nightStart,
-      nightEnd: draft.nightEnd,
-      hasMid: draft.hasMid,
-      midStart: draft.midStart,
-      midEnd: draft.midEnd,
-    }),
-    [names, draft.period, draft.prevNight, draft.startDate, draft.endDate, draft.dayStart, draft.dayEnd, draft.nightStart, draft.nightEnd, draft.hasMid, draft.midStart, draft.midEnd]
-  );
-  const hours = shiftHours(settings);
+      shifts: draft.shifts,
+      prevLast,
+    };
+  }, [names, draft.period, draft.prevLast, draft.startDate, draft.endDate, draft.shifts]);
   const settingsKey = JSON.stringify(settings);
 
   // A generated list only stays on screen while its settings are unchanged.
   const result = draft.result && JSON.stringify(draft.result.settings) === settingsKey ? draft.result : null;
   const dates = useMemo(() => listDates(draft.startDate, draft.endDate), [draft.startDate, draft.endDate]);
   const days = useMemo(() => dates.map(dayInfo), [dates]);
-  const prevNightSet = new Set(settings.prevNight);
+  const shiftById = useMemo(() => new Map(draft.shifts.map((s) => [s.id, s])), [draft.shifts]);
+  const ruleShifts = draft.shifts.filter((s) => s.nextDay !== 'auto');
+
+  /** Blank matrix; day 1 shows what the previous period's last shift requires. */
   const matrix: QuickCell[][] = result
     ? result.cells
-    : buildBlankCells(names, dates, draft.manual).map((row, p) =>
-        prevNightSet.has(names[p]) && row.length > 0 && !row[0].manual ? [{ code: 'Nİ' as const }, ...row.slice(1)] : row
-      );
+    : buildBlankCells(names, dates, draft.manual).map((row, p) => {
+        const carried = settings.prevLast?.[names[p]];
+        const rule = carried ? shiftById.get(carried)?.nextDay : undefined;
+        if (!rule || rule === 'auto' || row.length === 0 || row[0].manual) return row;
+        return [{ code: rule === 'off' ? 'Nİ' : rule, forced: true }, ...row.slice(1)];
+      });
 
-  /** Moves the list to the period starting at `pickedStart`; fills last-night workers from this device. */
-  const choosePeriod = (period: SchedulePeriod, pickedStart: string, carry?: string[]) => {
+  /* ---------------- period ---------------- */
+
+  /** Moves the list to the period starting at `pickedStart`; fills last-day shifts from this device. */
+  const choosePeriod = (period: SchedulePeriod, pickedStart: string, carry?: Record<string, string>) => {
     if (!pickedStart) return;
     const r = periodFromStart(period, pickedStart);
-    const known = carry ?? nightBeforeFromHistory(r.start);
+    const known = carry ?? lastDayFromHistory(r.start);
     setDraft((prev) => ({
       ...prev,
       period,
       startDate: r.start,
       endDate: r.end,
-      prevNight: known ?? (r.start === prev.startDate ? prev.prevNight : []),
-      prevNightFromHistory: Boolean(known),
+      prevLast: known ?? (r.start === prev.startDate ? prev.prevLast : {}),
+      prevLastFromHistory: Boolean(known),
     }));
   };
 
-  const togglePrevNight = (name: string) =>
-    setDraft((prev) => ({
-      ...prev,
-      prevNightFromHistory: false,
-      prevNight: prev.prevNight.includes(name) ? prev.prevNight.filter((x) => x !== name) : [...prev.prevNight, name],
-    }));
+  const togglePrevLast = (name: string, shiftId: string) =>
+    setDraft((prev) => {
+      const next = { ...prev.prevLast };
+      if (next[name] === shiftId) delete next[name];
+      else next[name] = shiftId;
+      return { ...prev, prevLast: next, prevLastFromHistory: false };
+    });
 
   const goNextPeriod = () => {
     if (!result) return;
-    choosePeriod(draft.period, nextPeriodStart(result.dates[result.dates.length - 1]), lastDayNightNames(result));
+    choosePeriod(draft.period, nextPeriodStart(result.dates[result.dates.length - 1]), lastDayShifts(result));
     setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 50);
   };
+
+  /* ---------------- shifts ---------------- */
+
+  const updateShift = (id: string, patch: Partial<QuickShift>) =>
+    setDraft((prev) => ({ ...prev, shifts: prev.shifts.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+
+  const addMid = () =>
+    setDraft((prev) => {
+      const mid = newMidShift(prev.shifts);
+      return mid ? { ...prev, shifts: [...prev.shifts, mid] } : prev;
+    });
+
+  const deleteMid = (id: string) =>
+    setDraft((prev) => {
+      const manual: QuickManualMap = {};
+      for (const [n, m] of Object.entries(prev.manual)) {
+        manual[n] = Object.fromEntries(Object.entries(m).filter(([, c]) => c.code !== id));
+      }
+      const prevLast = Object.fromEntries(Object.entries(prev.prevLast).filter(([, v]) => v !== id));
+      return { ...prev, shifts: removeShift(prev.shifts, id), manual, prevLast };
+    });
+
+  /* ---------------- actions ---------------- */
+
+  const scrollToMatrix = () =>
+    setTimeout(() => document.getElementById('hizli-cizelge')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
 
   const showBlank = () => {
     const problem = validateQuickSettings(settings);
@@ -248,7 +297,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
     }
     setError('');
     setDraft((prev) => ({ ...prev, matrixShown: true }));
-    setTimeout(() => document.getElementById('hizli-cizelge')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    scrollToMatrix();
   };
 
   const generate = () => {
@@ -263,6 +312,44 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
     setDraft((prev) => ({ ...prev, matrixShown: true, result: res }));
     setCopied(false);
   };
+
+  /** "Örnek Veri ile Doldur": names, an ara vardiya chain, a few izin/rapor cells, then the list. */
+  const fillSample = () => {
+    const r = periodFromStart('month', currentMonthRange().start);
+    const sampleDates = listDates(r.start, r.end);
+    const shifts = sampleShifts();
+    const manual = sampleManual(SAMPLE_NAMES, sampleDates);
+    const s: QuickSettings = { names: SAMPLE_NAMES, startDate: r.start, endDate: r.end, period: 'month', shifts, prevLast: {} };
+    const res = generateQuickList(s, manual);
+    rememberQuickList(res);
+    setDraft({
+      ...defaultDraft(),
+      namesRaw: SAMPLE_NAMES.join(', '),
+      period: 'month',
+      startDate: r.start,
+      endDate: r.end,
+      shifts,
+      title: 'Örnek Vardiya Listesi',
+      manual,
+      matrixShown: true,
+      result: res,
+    });
+    setError('');
+    scrollToMatrix();
+  };
+
+  // Opened from the home page's "Örnek Veri ile Doldur" button.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(QUICK_LIST_SAMPLE_FLAG)) {
+        sessionStorage.removeItem(QUICK_LIST_SAMPLE_FLAG);
+        fillSample();
+      }
+    } catch {
+      // sessionStorage unavailable
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const clearAuto = () => setDraft((prev) => ({ ...prev, result: null }));
 
@@ -290,6 +377,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
     (a, n) => a + Object.keys(draft.manual[n] ?? {}).filter((d) => dateSet.has(d)).length,
     0
   );
+  const dailyTotal = draft.shifts.reduce((a, s) => a + (Number.isFinite(s.count) ? s.count : 0), 0);
 
   const handleCopy = async () => {
     if (!result) return;
@@ -348,51 +436,35 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
     'w-full min-w-0 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600';
   const labelCls = 'block text-xs font-medium text-slate-700 mb-1';
 
-  const timePair = (title: string, startKey: keyof Draft, endKey: keyof Draft, h: number) => (
-    <fieldset className="min-w-0">
-      <legend className="text-sm font-medium text-slate-800 mb-1.5">
-        {title} <span className="text-xs font-normal text-slate-500">· {h} saat</span>
-      </legend>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="min-w-0">
-          <span className={labelCls}>Başlangıç</span>
-          <input type="time" value={draft[startKey] as string} onChange={(e) => set(startKey, e.target.value as never)} className={`${fieldCls} font-mono`} required />
-        </label>
-        <label className="min-w-0">
-          <span className={labelCls}>Bitiş</span>
-          <input type="time" value={draft[endKey] as string} onChange={(e) => set(endKey, e.target.value as never)} className={`${fieldCls} font-mono`} required />
-        </label>
-      </div>
-    </fieldset>
-  );
-
   const editingCell = editing ? draft.manual[editing.name]?.[editing.date] : undefined;
   const editingDay = editing ? dayInfo(editing.date) : null;
+  const summaryCols = result ? [...result.settings.shifts.map((s) => s.label), 'İzin', 'Rapor', 'H.sonu', 'Çalışılan', 'Zorunlu', 'Fazla çalışma'] : [];
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-5 overflow-x-hidden">
-      {onBack && (
-        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-teal-800">
-          <ArrowLeft className="w-4 h-4" /> Ana sayfa
-        </button>
-      )}
-
+    <div className="w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-5 overflow-x-hidden">
       <header className="space-y-2">
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-100 rounded-full px-2.5 py-1">
           <Zap className="w-3.5 h-3.5" /> Hesapsız · Ekipsiz · Tarayıcınızda çalışır
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Hızlı Liste Oluştur</h1>
         <p className="text-sm text-slate-600 max-w-[65ch]">
-          Kişileri ve vardiya saatlerini yazın, boş çizelgede izin ve raporları işaretleyin, sonra "Çizelgeyi Oluştur" ile listeyi
+          Kişileri, dönemi ve vardiyaları yazın; boş çizelgede izin ve raporları işaretleyin, sonra "Çizelgeyi Oluştur" ile listeyi
           doldurun. Bilgiler yalnızca bu cihazda kalır.
         </p>
+        <button
+          type="button"
+          onClick={fillSample}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800 hover:underline"
+        >
+          <Wand2 className="w-4 h-4" /> Örnek Veri ile Doldur
+        </button>
       </header>
 
       {/* 1. Form */}
       <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-5">
         <label className="block">
           <span className="text-sm font-medium text-slate-800">Kişiler</span>
-          <span className="block text-xs text-slate-500 mb-1">Virgülle ayırın ya da her satıra bir isim yazın.</span>
+          <span className="block text-xs text-slate-500 mb-1">Virgülle ayırın ya da her satıra bir isim yazın (en fazla {QUICK_LIST_MAX_PEOPLE}).</span>
           <textarea
             ref={namesRef}
             value={draft.namesRaw}
@@ -476,49 +548,136 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
           Son seçilebilir gün {fmtDate(bounds.maxDate)}.
         </p>
 
-        {names.length > 0 && (
-          <fieldset className="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 space-y-2" data-testid="quick-prev-night">
+        {/* Shifts: hours, daily headcount and the next-day rule */}
+        <fieldset className="min-w-0 space-y-3" data-testid="quick-shifts">
+          <legend className="text-sm font-medium text-slate-800 mb-1">Vardiyalar</legend>
+          <p className="text-xs text-slate-500 -mt-1">
+            Her vardiya için saat aralığını ve o vardiyada her gün kaç kişi çalışacağını yazın. Toplam günlük ihtiyaç: <b>{dailyTotal} kişi</b>
+            {names.length > 0 && dailyTotal > names.length && <span className="text-rose-700"> (kişi sayısından fazla)</span>}.
+          </p>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {draft.shifts.map((s) => (
+              <div key={s.id} className="min-w-0 rounded-xl border border-slate-200 p-3 space-y-2.5" data-shift={s.id}>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="shrink-0 inline-flex items-center justify-center min-w-[2rem] h-7 px-1.5 rounded-md text-xs font-bold"
+                    style={{ background: codeColor(draft.shifts, s.id).bg, color: codeColor(draft.shifts, s.id).fg }}
+                  >
+                    {s.id}
+                  </span>
+                  {s.kind === 'mid' ? (
+                    <input
+                      value={s.label}
+                      onChange={(e) => updateShift(s.id, { label: e.target.value.slice(0, 24) || 'Ara' })}
+                      className={`${fieldCls} font-medium`}
+                      aria-label="Ara vardiya adı"
+                    />
+                  ) : (
+                    <span className="text-sm font-semibold text-slate-900">{s.label} vardiyası</span>
+                  )}
+                  <span className="ml-auto shrink-0 text-xs text-slate-500">{shiftHoursOf(s)} saat</span>
+                  {s.kind === 'mid' && (
+                    <button
+                      type="button"
+                      onClick={() => deleteMid(s.id)}
+                      className="shrink-0 p-1.5 text-slate-500 hover:text-rose-700"
+                      aria-label={`${s.label} vardiyasını kaldır`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <label className="min-w-0">
+                    <span className={labelCls}>Başlangıç</span>
+                    <input type="time" value={s.start} onChange={(e) => updateShift(s.id, { start: e.target.value })} className={`${fieldCls} font-mono px-2`} required />
+                  </label>
+                  <label className="min-w-0">
+                    <span className={labelCls}>Bitiş</span>
+                    <input type="time" value={s.end} onChange={(e) => updateShift(s.id, { end: e.target.value })} className={`${fieldCls} font-mono px-2`} required />
+                  </label>
+                  <label className="min-w-0 col-span-2 sm:col-span-1">
+                    <span className={labelCls}>Kişi / gün</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={QUICK_LIST_MAX_PEOPLE}
+                      value={Number.isFinite(s.count) ? s.count : ''}
+                      onChange={(e) => updateShift(s.id, { count: Math.max(0, Math.min(QUICK_LIST_MAX_PEOPLE, Math.floor(Number(e.target.value) || 0))) })}
+                      className={`${fieldCls} font-mono px-2`}
+                      aria-label={`${s.label} kişi sayısı`}
+                      required
+                    />
+                  </label>
+                </div>
+                <label className="block min-w-0">
+                  <span className={labelCls}>Sonraki gün için özel durum var mı?</span>
+                  <select
+                    value={s.nextDay}
+                    onChange={(e) => updateShift(s.id, { nextDay: e.target.value })}
+                    className={fieldCls}
+                    aria-label={`${s.label} sonrası sonraki gün`}
+                  >
+                    <option value="auto">Yok / Otomatik</option>
+                    <option value="off">Boş Gün</option>
+                    {draft.shifts.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label} ({shiftTimeText(t)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={addMid}
+            disabled={draft.shifts.filter((s) => s.kind === 'mid').length >= QUICK_LIST_MAX_MID}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-teal-800 bg-white border border-dashed border-teal-400 hover:bg-teal-50 rounded-lg disabled:opacity-40"
+          >
+            <Plus className="w-4 h-4" /> Ara Vardiya Ekle
+          </button>
+        </fieldset>
+
+        {names.length > 0 && ruleShifts.length > 0 && (
+          <fieldset className="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 space-y-2" data-testid="quick-prev-last">
             <legend className="px-1 text-sm font-medium text-slate-800">
-              {fmtDate(addDay(draft.startDate, -1))} gecesi nöbette olan var mı?
+              Önceki dönemin son günü ({fmtDate(addDay(draft.startDate, -1))}) bu vardiyalarda çalışan var mı?
             </legend>
             <p className="text-xs text-slate-600">
-              Önceki dönemin son günü gece çalışan kişiyi seçin; {fmtDate(draft.startDate)} günü nöbet izninde (boş) kalır.
-              {draft.prevNightFromHistory && ' Bu cihazda hazırlanan önceki listeden otomatik dolduruldu.'}
+              Seçtiğiniz kişiye {fmtDate(draft.startDate)} günü o vardiyanın sonraki gün kuralı uygulanır.
+              {draft.prevLastFromHistory && ' Bu cihazda hazırlanan önceki listeden otomatik dolduruldu.'}
             </p>
-            <div className="flex flex-wrap gap-1.5">
-              {names.map((n) => {
-                const on = draft.prevNight.includes(n);
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => togglePrevNight(n)}
-                    className={`max-w-full truncate text-xs px-2.5 py-1 rounded-full border ${
-                      on ? 'bg-indigo-700 border-indigo-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400'
-                    }`}
-                  >
-                    {on ? '✓ ' : ''}
-                    {n}
-                  </button>
-                );
-              })}
-            </div>
+            {ruleShifts.map((s) => (
+              <div key={s.id} className="space-y-1">
+                <div className="text-xs font-medium text-slate-700">
+                  {s.label} ({shiftTimeText(s)}) → ertesi gün: {nextDayText(draft.shifts, s.nextDay)}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {names.map((n) => {
+                    const on = draft.prevLast[n] === s.id;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => togglePrevLast(n, s.id)}
+                        className={`max-w-full truncate text-xs px-2.5 py-1 rounded-full border ${
+                          on ? 'bg-indigo-700 border-indigo-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400'
+                        }`}
+                      >
+                        {on ? '✓ ' : ''}
+                        {n}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </fieldset>
         )}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {timePair('Gündüz vardiyası', 'dayStart', 'dayEnd', hours.G)}
-          {timePair('Gece vardiyası', 'nightStart', 'nightEnd', hours.N)}
-        </div>
-
-        <div className="space-y-3">
-          <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
-            <input type="checkbox" checked={draft.hasMid} onChange={(e) => set('hasMid', e.target.checked)} className="w-4 h-4 accent-teal-700" />
-            Ara vardiya var mı?
-          </label>
-          {draft.hasMid && <div className="sm:max-w-[50%]">{timePair('Ara vardiya', 'midStart', 'midEnd', hours.A)}</div>}
-        </div>
 
         <label className="block sm:max-w-sm">
           <span className={labelCls}>Liste başlığı</span>
@@ -550,7 +709,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
 
       {/* 2. Matrix */}
       {(draft.matrixShown || result) && names.length > 0 && dates.length > 0 && (
-        <section id="hizli-cizelge" className="bg-white border border-slate-200 rounded-2xl scroll-mt-4 min-w-0">
+        <section id="hizli-cizelge" className="bg-white border border-slate-200 rounded-2xl scroll-mt-20 min-w-0">
           <div className="px-4 sm:px-6 py-4 border-b border-slate-100 space-y-3">
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
               <div className="min-w-0">
@@ -570,7 +729,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
                     <Printer className="w-4 h-4" /> Yazdır / PDF
                   </button>
                   <button type="button" onClick={handleDownload} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50">
-                    <Download className="w-4 h-4" /> Tabloyu İndir
+                    <Download className="w-4 h-4" /> Tabloyu İndir (CSV)
                   </button>
                 </div>
               )}
@@ -640,12 +799,11 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
                       <div className="text-[10px] opacity-70">{weekdayShort(day.dateStr)}</div>
                     </th>
                   ))}
-                  {result &&
-                    ['Gündüz', 'Gece', ...(draft.hasMid ? ['Ara'] : []), 'İzin', 'Rapor', 'H.sonu', 'Çalışılan', 'Zorunlu', 'Fazla çalışma'].map((h) => (
-                      <th key={h} className="sticky top-0 z-20 bg-slate-100 px-2 py-1.5 font-semibold text-slate-700 border-b border-l border-slate-200 whitespace-nowrap">
-                        {h}
-                      </th>
-                    ))}
+                  {summaryCols.map((h) => (
+                    <th key={h} className="sticky top-0 z-20 bg-slate-100 px-2 py-1.5 font-semibold text-slate-700 border-b border-l border-slate-200 whitespace-nowrap">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -658,16 +816,17 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
                       </th>
                       {matrix[p].map((cell, d) => {
                         const isManual = Boolean(draft.manual[name]?.[dates[d]]);
-                        const col = QUICK_CODE_COLOR[cell.code];
+                        const col = codeColor(draft.shifts, cell.code);
                         return (
                           <td key={dates[d]} className="p-0 border-b border-slate-100">
                             <button
                               type="button"
                               onClick={() => openEditor(name, dates[d])}
-                              title={`${name} · ${fmtDate(dates[d])}${cell.code ? ` · ${cell.code === 'NOT' ? cell.note : QUICK_CODE_LABEL[cell.code]}` : ''}${isManual ? ' (elle)' : ''}`}
+                              title={`${name} · ${fmtDate(dates[d])}${cell.code ? ` · ${cell.code === 'NOT' ? cell.note : codeLabel(draft.shifts, cell.code)}` : ''}${isManual ? ' (elle)' : cell.forced ? ' (sonraki gün kuralı)' : ''}`}
+                              data-code={cell.code}
                               className={`relative w-full min-w-[2.6rem] h-9 px-0.5 text-[11px] font-semibold truncate focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                                 days[d].weekendLike && !cell.code ? 'bg-rose-50/40' : ''
-                              }`}
+                              } ${cell.forced ? 'italic' : ''}`}
                               style={cell.code ? { background: col.bg, color: col.fg } : undefined}
                             >
                               {cellText(cell) || <span className="text-slate-300">·</span>}
@@ -676,9 +835,16 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
                           </td>
                         );
                       })}
-                      {s && (
+                      {s && result && (
                         <>
-                          {[s.day, s.night, ...(draft.hasMid ? [s.mid] : []), s.leaveDays, s.reportDays, s.weekendDuties, s.workedHours, s.requiredHours].map((v, i) => (
+                          {[
+                            ...result.settings.shifts.map((sh) => s.counts[sh.id] ?? 0),
+                            s.leaveDays,
+                            s.reportDays,
+                            s.weekendDuties,
+                            s.workedHours,
+                            s.requiredHours,
+                          ].map((v, i) => (
                             <td key={i} className="px-2 py-1 text-center font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50/60">
                               {v}
                             </td>
@@ -701,12 +867,8 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
 
           <div className="px-4 sm:px-6 py-3 border-t border-slate-100 text-[11px] text-slate-600 space-y-1">
             <p>
-              {result
-                ? shiftLegend(result)
-                : `G = Gündüz ${draft.dayStart}–${draft.dayEnd} · N = Gece ${draft.nightStart}–${draft.nightEnd}${
-                    draft.hasMid ? ` · A = Ara ${draft.midStart}–${draft.midEnd}` : ''
-                  } · Nİ = Gece sonrası dinlenme`}
-              {' · '}Noktalı hücreler elle girildi.
+              {shiftLegendFor(result ? result.settings.shifts : draft.shifts)}
+              {' · '}Noktalı hücreler elle girildi, eğik yazılanlar sonraki gün kuralından geldi.
             </p>
             <p>
               Zorunlu saat: hafta içi günler × {QUICK_DAILY_HOURS} saat (resmî tatiller düşülür, arifeler yarım gün; izin, rapor ve not
@@ -757,7 +919,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
             aria-modal="true"
             aria-label="Hücreyi düzenle"
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:w-[380px] bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-3 shadow-xl max-h-[85vh] overflow-y-auto"
+            className="w-full sm:w-[400px] bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-3 shadow-xl max-h-[85vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -772,20 +934,30 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {EDIT_OPTIONS.filter((o) => o.code !== 'A' || draft.hasMid).map((o) => (
-                <button
-                  key={o.code}
-                  type="button"
-                  onClick={() => applyEdit({ code: o.code })}
-                  className={`text-left px-3 py-2 rounded-lg border text-sm ${
-                    editingCell?.code === o.code ? 'border-teal-600 ring-2 ring-teal-600/20' : 'border-slate-200 hover:border-teal-400'
-                  }`}
-                  style={{ background: QUICK_CODE_COLOR[o.code].bg, color: QUICK_CODE_COLOR[o.code].fg }}
-                >
-                  <div className="font-semibold">{o.label}</div>
-                  <div className="text-[10px] opacity-80 leading-tight">{o.hint}</div>
-                </button>
-              ))}
+              {[
+                ...SPECIAL_OPTIONS,
+                ...draft.shifts.map((s) => ({
+                  code: s.id,
+                  label: `${s.label} ${shiftTimeText(s)}`,
+                  hint: s.nextDay === 'auto' ? 'Bu vardiya sabit kalsın' : `Ertesi gün: ${nextDayText(draft.shifts, s.nextDay)}`,
+                })),
+              ].map((o) => {
+                const col = codeColor(draft.shifts, o.code);
+                return (
+                  <button
+                    key={o.code}
+                    type="button"
+                    onClick={() => applyEdit({ code: o.code })}
+                    className={`text-left px-3 py-2 rounded-lg border text-sm ${
+                      editingCell?.code === o.code ? 'border-teal-600 ring-2 ring-teal-600/20' : 'border-slate-200 hover:border-teal-400'
+                    }`}
+                    style={{ background: col.bg, color: col.fg }}
+                  >
+                    <div className="font-semibold truncate">{o.label}</div>
+                    <div className="text-[10px] opacity-80 leading-tight">{o.hint}</div>
+                  </button>
+                );
+              })}
             </div>
             <form
               onSubmit={(e) => {

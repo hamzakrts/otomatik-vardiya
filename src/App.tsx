@@ -96,51 +96,41 @@ import { StaffView } from './components/StaffView';
 import { ProfileSettingsView } from './components/ProfileSettingsView';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { PublicSite } from './components/PublicSite';
-import { PublicPageId } from './data/publicContent';
+import { PUBLIC_PAGE_META, PUBLIC_PAGE_PATHS, PublicPageId } from './data/publicContent';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
 type PublicRoute = PublicPageId | 'login' | 'register';
 
-const HASH_TO_ROUTE: Record<string, PublicRoute> = {
+const PATH_TO_ROUTE: Record<string, PublicRoute> = {
   '': 'home',
   '/': 'home',
-  '/rehber': 'rehber',
-  '/hakkimizda': 'hakkimizda',
-  '/iletisim': 'iletisim',
-  '/gizlilik-politikasi': 'gizlilik',
-  '/kullanim-kosullari': 'kullanim',
-  '/konu/adil-saat-dengesi': 'topic-adalet',
-  '/konu/vardiya-esnekligi': 'topic-vardiya',
-  '/konu/gunasiri-ve-izin-kurallari': 'topic-gunasiri',
-  '/konu/ekip-sistemi-ve-oturum-kodu': 'topic-ekip',
-  '/konu/sektorler': 'topic-sektorler',
-  '/konu/takvim-ve-resmi-tatiller': 'topic-takvim',
+  ...Object.fromEntries(Object.entries(PUBLIC_PAGE_PATHS).map(([id, path]) => [path, id as PublicPageId])),
   '/giris': 'login',
   '/kaydol': 'register',
-  '/hizli-liste': 'hizli-liste',
 };
 
-const ROUTE_TO_HASH: Record<PublicRoute, string> = {
-  home: '#/',
-  rehber: '#/rehber',
-  hakkimizda: '#/hakkimizda',
-  iletisim: '#/iletisim',
-  gizlilik: '#/gizlilik-politikasi',
-  kullanim: '#/kullanim-kosullari',
-  'topic-adalet': '#/konu/adil-saat-dengesi',
-  'topic-vardiya': '#/konu/vardiya-esnekligi',
-  'topic-gunasiri': '#/konu/gunasiri-ve-izin-kurallari',
-  'topic-ekip': '#/konu/ekip-sistemi-ve-oturum-kodu',
-  'topic-sektorler': '#/konu/sektorler',
-  'topic-takvim': '#/konu/takvim-ve-resmi-tatiller',
-  login: '#/giris',
-  register: '#/kaydol',
-  'hizli-liste': '#/hizli-liste',
+const ROUTE_TO_PATH: Record<PublicRoute, string> = {
+  ...PUBLIC_PAGE_PATHS,
+  login: '/giris',
+  register: '/kaydol',
 };
 
-function readPublicRouteFromHash(): PublicRoute {
-  const raw = (window.location.hash || '').replace(/^#/, '');
-  return HASH_TO_ROUTE[raw] ?? 'home';
+/**
+ * Public pages live on real paths (/rehber, /gizlilik-politikasi …) so search engines
+ * and the AdSense crawler can open each one. Old "#/…" links still work: they are read
+ * once and the address is rewritten to the matching path.
+ */
+function readPublicRoute(): PublicRoute {
+  const hash = (window.location.hash || '').replace(/^#/, '');
+  if (hash.startsWith('/')) {
+    const fromHash = PATH_TO_ROUTE[hash.replace(/\/+$/, '') || '/'];
+    if (fromHash) {
+      window.history.replaceState(null, '', ROUTE_TO_PATH[fromHash] + window.location.search);
+      return fromHash;
+    }
+  }
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  return PATH_TO_ROUTE[path] ?? 'home';
 }
 
 /** Only the logged-in user's id is kept locally; all team data lives in Supabase. */
@@ -189,24 +179,43 @@ export default function App() {
   const [newTeamName, setNewTeamName] = useState('');
   const [renameTeamModalOpen, setRenameTeamModalOpen] = useState(false);
   const [renameTeamValue, setRenameTeamValue] = useState('');
-  const [publicRoute, setPublicRoute] = useState<PublicRoute>(() => readPublicRouteFromHash());
+  const [publicRoute, setPublicRoute] = useState<PublicRoute>(() => readPublicRoute());
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'info' | 'warn' } | null>(null);
 
   useEffect(() => {
-    const onHashChange = () => {
-      setPublicRoute(readPublicRouteFromHash());
+    const onLocationChange = () => {
+      setPublicRoute(readPublicRoute());
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
   }, []);
 
   const navigatePublic = useCallback((route: PublicRoute) => {
     setPublicRoute(route);
-    const nextHash = ROUTE_TO_HASH[route];
-    if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash;
+    const nextPath = ROUTE_TO_PATH[route];
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(null, '', nextPath);
     }
   }, []);
+
+  // Title and description per public page (search results, shared links).
+  useEffect(() => {
+    const meta = PUBLIC_PAGE_META[publicRoute as PublicPageId];
+    document.title = meta ? meta.title : publicRoute === 'login' ? 'Giriş Yap · Otomatik Vardiya' : publicRoute === 'register' ? 'Ücretsiz Kaydol · Otomatik Vardiya' : PUBLIC_PAGE_META.home.title;
+    const desc = document.querySelector('meta[name="description"]');
+    if (desc && meta) desc.setAttribute('content', meta.description);
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = `https://otomatikvardiya.com${ROUTE_TO_PATH[publicRoute] === '/' ? '/' : ROUTE_TO_PATH[publicRoute]}`;
+  }, [publicRoute]);
   const [confirmModal, setConfirmModal] = useState<
     | null
     | {
@@ -1156,7 +1165,6 @@ export default function App() {
           onOpenAuth={(mode) => navigatePublic(mode)}
           quickListSlot={
             <QuickListPage
-              onBack={() => navigatePublic('home')}
               onExportToTeam={handleStashQuickList}
               exportHint="Liste yalnızca bu cihazda bekletilir. Yönetici hesabınızla girdiğinizde onayınızla ekibin çizelgesine aktarılır."
             />

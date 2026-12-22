@@ -13,6 +13,77 @@ export type PublicPageId =
   | 'topic-sektorler'
   | 'topic-takvim';
 
+/** Real URL path of every public page (also used by sitemap.xml). */
+export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
+  home: '/',
+  'hizli-liste': '/hizli-liste',
+  rehber: '/rehber',
+  hakkimizda: '/hakkimizda',
+  iletisim: '/iletisim',
+  gizlilik: '/gizlilik-politikasi',
+  kullanim: '/kullanim-kosullari',
+  'topic-adalet': '/konu/adil-saat-dengesi',
+  'topic-vardiya': '/konu/vardiya-esnekligi',
+  'topic-gunasiri': '/konu/gunasiri-ve-izin-kurallari',
+  'topic-ekip': '/konu/ekip-sistemi-ve-oturum-kodu',
+  'topic-sektorler': '/konu/sektorler',
+  'topic-takvim': '/konu/takvim-ve-resmi-tatiller',
+};
+
+/** One name per page, used by the menu, footer, breadcrumb and browser title. */
+export const PUBLIC_PAGE_LABEL: Record<PublicPageId, string> = {
+  home: 'Ana Sayfa',
+  'hizli-liste': 'Hızlı Liste Oluştur',
+  rehber: 'Rehber',
+  hakkimizda: 'Hakkımızda',
+  iletisim: 'İletişim',
+  gizlilik: 'Gizlilik Politikası',
+  kullanim: 'Kullanım Koşulları',
+  'topic-adalet': 'Adil Saat Dengesi',
+  'topic-vardiya': 'Vardiya Esnekliği',
+  'topic-gunasiri': 'Günaşırı ve İzin Kuralları',
+  'topic-ekip': 'Ekip Sistemi ve Oturum Kodu',
+  'topic-sektorler': 'Sektörler',
+  'topic-takvim': 'Takvim ve Resmî Tatiller',
+};
+
+/** Middle breadcrumb step for grouped pages. */
+export const PUBLIC_PAGE_SECTION: Partial<Record<PublicPageId, string>> = {
+  gizlilik: 'Yasal',
+  kullanim: 'Yasal',
+  'topic-adalet': 'Konular',
+  'topic-vardiya': 'Konular',
+  'topic-gunasiri': 'Konular',
+  'topic-ekip': 'Konular',
+  'topic-sektorler': 'Konular',
+  'topic-takvim': 'Konular',
+};
+
+export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description: string }> = {
+  home: {
+    title: 'Otomatik Vardiya — Ücretsiz Vardiya ve Nöbet Planlayıcı',
+    description: 'Hesapsız hızlı liste ya da ekip alanı: haftalık, aylık ve 3 aylık vardiya ve nöbet çizelgesini adil, hızlı ve ücretsiz hazırlayın.',
+  },
+  'hizli-liste': {
+    title: 'Hızlı Liste Oluştur · Otomatik Vardiya',
+    description: 'Hesap açmadan vardiya listesi: kişileri ve vardiyaları yazın, izin ve raporları işaretleyin, listeyi kopyalayın, yazdırın ya da CSV indirin.',
+  },
+  rehber: {
+    title: 'Rehber · Otomatik Vardiya',
+    description: 'Hızlı liste, ekip kurulumu, boş çizelge, elle düzenleme, dönem seçimi ve sonraki gün kurallarının adım adım anlatımı.',
+  },
+  hakkimizda: { title: 'Hakkımızda · Otomatik Vardiya', description: 'Otomatik Vardiya’nın amacı, ilkeleri ve kimler için geliştirildiği.' },
+  iletisim: { title: 'İletişim · Otomatik Vardiya', description: 'Soru, öneri ve geri bildirimleriniz için iletisim@otomatikvardiya.com adresine yazın.' },
+  gizlilik: { title: 'Gizlilik Politikası · Otomatik Vardiya', description: 'Hangi verilerin nasıl saklandığı, çerezler ve reklam tercihleri hakkında bilgi.' },
+  kullanim: { title: 'Kullanım Koşulları · Otomatik Vardiya', description: 'Otomatik Vardiya hizmetinin kullanım koşulları ve sorumluluk sınırları.' },
+  'topic-adalet': { title: 'Adil Saat Dengesi · Otomatik Vardiya', description: 'Çalışanlar arasında saat farkını sınırlayan adil dağıtım nasıl çalışır?' },
+  'topic-vardiya': { title: 'Vardiya Esnekliği · Otomatik Vardiya', description: 'Gündüz, gece, ara ve özel vardiyaları saat ve kişi sayısıyla tanımlama.' },
+  'topic-gunasiri': { title: 'Günaşırı ve İzin Kuralları · Otomatik Vardiya', description: 'Nöbet sonrası boş gün, günaşırı sınırı ve izin tamponları.' },
+  'topic-ekip': { title: 'Ekip Sistemi ve Oturum Kodu · Otomatik Vardiya', description: 'Oturum koduyla ekip kurma, çalışan katılımı ve talep yönetimi.' },
+  'topic-sektorler': { title: 'Sektörler · Otomatik Vardiya', description: 'Sağlıktan güvenliğe, fabrikadan havacılığa vardiyalı çalışan sektörler.' },
+  'topic-takvim': { title: 'Takvim ve Resmî Tatiller · Otomatik Vardiya', description: 'Resmî tatiller, arifeler ve dini bayramların çizelgeye etkisi.' },
+};
+
 export interface ArticleSection {
   heading: string;
   paragraphs: string[];
