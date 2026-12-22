@@ -1062,7 +1062,10 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                     aria-pressed={on}
                     data-stamp={st}
                     onClick={() => onStampButton(st)}
-                    title={selected.size > 0 ? `Seçili ${selected.size} hücreye uygula` : on ? 'Damgayı bırak' : 'Damgayı seç, hücrelere dokunarak uygula'}
+                    title={
+                      (st === 'CLEAR' ? 'Elle girilen hücreyi siler; otomatik hücreler yeniden oluşturmada dolar. ' : '') +
+                      (selected.size > 0 ? `Seçili ${selected.size} hücreye uygula` : on ? 'Damgayı bırak' : 'Damgayı seç, hücrelere dokunarak uygula')
+                    }
                     className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
                       on ? 'ring-2 ring-offset-1 ring-teal-700 border-teal-700' : 'border-slate-200 hover:border-teal-400'
                     }`}
