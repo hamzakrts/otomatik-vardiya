@@ -52,7 +52,6 @@ import {
 import {
   applyApprovedRequestsToCells,
   computeScheduleStats,
-  generateFairSchedule,
 } from './utils/scheduler';
 import { downloadPrintableScheduleHtml, downloadTeamScheduleCsv } from './utils/export';
 import { createDefaultRules, generateTeamCode, normalizeTeamCode } from './utils/shifts';
@@ -86,6 +85,8 @@ import { DayAssignmentPanel } from './components/DayAssignmentPanel';
 import { BalanceReportCard } from './components/BalanceReportCard';
 import { CeteleView } from './components/CeteleView';
 import { buildBalanceHistory, canViewCetele } from './utils/cetele';
+import { formatPeriodRange, isWeekly, PERIOD_LABEL, weeklyPeriodsInMonth } from './utils/periods';
+import { generateTeamRange, generationRanges } from './utils/teamPeriods';
 import { AuthScreen } from './components/AuthScreen';
 import { EmployeePortal } from './components/EmployeePortal';
 import { ScheduleGrid } from './components/ScheduleGrid';
@@ -648,55 +649,94 @@ export default function App() {
   const warningKey = currentTeam ? `${currentTeam.id}_${monthKey}` : '';
   const currentWarnings = warningKey ? warningsByKey[warningKey] ?? [] : [];
 
-  /** Tally-based balancing input; only a team's manager can build it. */
-  const balanceHistoryFor = (team: Team) => {
-    try {
-      return buildBalanceHistory(team, currentUser, monthKey);
-    } catch {
-      return undefined;
+  const teamPeriodLength = currentTeam?.rules.periodLength ?? 'month';
+  const weeklyPeriods = useMemo(
+    () => weeklyPeriodsInMonth(teamPeriodLength, monthKey),
+    [teamPeriodLength, monthKey]
+  );
+  const [weeklyStartPick, setWeeklyStartPick] = useState('');
+  const selectedWeekly = useMemo(() => {
+    if (weeklyPeriods.length === 0) return null;
+    const picked = weeklyPeriods.find((p) => p.start === weeklyStartPick);
+    if (picked) return picked;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return weeklyPeriods.find((p) => p.start <= today && today <= p.end) ?? weeklyPeriods[0];
+  }, [weeklyPeriods, weeklyStartPick]);
+
+  /** Label for the generate buttons, following the team's period length. */
+  const generateLabel = isWeekly(teamPeriodLength) && selectedWeekly
+    ? `${formatPeriodRange(selectedWeekly)} Dönemini Oluştur`
+    : teamPeriodLength === 'threeMonths'
+      ? `${monthLabel} ve Sonraki 2 Ayı Oluştur`
+      : `${monthLabel} Çizelgesini Oluştur`;
+
+  /**
+   * Generates the period(s) the team plans in, starting from the month on screen.
+   * Each period's first day keeps last period's final-night workers free (nöbet izni).
+   */
+  const runPeriodGeneration = (team: Team, rules = team.rules) => {
+    const period = rules.periodLength ?? 'month';
+    const ranges = generationRanges(period, monthKey, selectedWeekly?.start);
+    let working: Team = { ...team, rules };
+    const warningsByMonth: Record<string, string[]> = {};
+    let spread = 0;
+    const carried = new Set<string>();
+    for (const r of ranges) {
+      const res = generateTeamRange(working, r.start, r.end, (mk) => {
+        try {
+          return buildBalanceHistory(working, currentUser, mk);
+        } catch {
+          return undefined;
+        }
+      });
+      working = res.team;
+      spread = Math.max(spread, res.spreadHours);
+      res.carriedNames.forEach((n) => carried.add(n));
+      const mk = r.start.slice(0, 7);
+      const prefix = ranges.length > 1 ? `${formatMonthLabel(mk)}: ` : isWeekly(period) ? `${formatPeriodRange(r)}: ` : '';
+      warningsByMonth[mk] = res.warnings.map((w) => prefix + w);
     }
+    const rangeText =
+      ranges.length > 1
+        ? `${formatMonthLabel(ranges[0].start.slice(0, 7))} – ${formatMonthLabel(ranges[ranges.length - 1].start.slice(0, 7))} çizelgeleri`
+        : isWeekly(period)
+          ? `${PERIOD_LABEL[period]}lik ${formatPeriodRange(ranges[0])} çizelgesi`
+          : `${formatMonthLabel(ranges[0].start.slice(0, 7))} çizelgesi`;
+    const carryText =
+      carried.size > 0 ? ` · Önceki dönemin son gecesi nöbetten çıkan ${carried.size} kişi ilk gün nöbet izninde.` : '';
+    return { team: working, warningsByMonth, spread, rangeText, carryText };
+  };
+
+  const applyGeneration = (gen: ReturnType<typeof runPeriodGeneration>, withRules?: TeamRules) => {
+    if (!currentTeam) return;
+    updateTeam(currentTeam.id, (t) => ({
+      ...t,
+      ...(withRules ? { rules: withRules } : {}),
+      schedules: { ...t.schedules, ...gen.team.schedules },
+    }));
+    setWarningsByKey((prev) => {
+      const next = { ...prev };
+      for (const [mk, w] of Object.entries(gen.warningsByMonth)) next[`${currentTeam.id}_${mk}`] = w;
+      return next;
+    });
   };
 
   const handleAutoGenerate = (switchToSchedule = false) => {
     if (!currentTeam) return;
-    const res = generateFairSchedule(
-      currentTeam.members,
-      calendarDays,
-      currentTeam.requests,
-      currentTeam.rules,
-      activeSchedule,
-      balanceHistoryFor(currentTeam)
-    );
-
-    updateTeam(currentTeam.id, (t) => ({
-      ...t,
-      schedules: {
-        ...t.schedules,
-        [monthKey]: {
-          ...rawMonthSchedule,
-          cells: res.cells,
-          overrides: rawMonthSchedule.overrides,
-          generatedAt: new Date().toISOString(),
-          balanceReport: res.balanceReport,
-        },
-      },
-    }));
-
-    setWarningsByKey((prev) => ({ ...prev, [warningKey]: res.warnings }));
+    const gen = runPeriodGeneration(currentTeam);
+    applyGeneration(gen);
     if (switchToSchedule) setManagerView('schedule');
 
     const draftNote = isSchedulePublished
       ? ' · Çalışanlar değişiklikleri siz paylaşana kadar eski listeyi görür.'
       : ' · Taslak olarak kaydedildi.';
 
-    if (res.spreadHours <= currentTeam.rules.maxHourGap) {
-      showToast(
-        `${monthLabel} çizelgesi oluşturuldu · Saat farkı: ${res.spreadHours}s${draftNote}`,
-        'success'
-      );
+    if (gen.spread <= currentTeam.rules.maxHourGap) {
+      showToast(`${gen.rangeText} oluşturuldu · Saat farkı: ${gen.spread}s${gen.carryText}${draftNote}`, 'success');
     } else {
       showToast(
-        `${monthLabel} çizelgesi oluşturuldu · Saat farkı: ${res.spreadHours}s (uyarıları kontrol edin)${draftNote}`,
+        `${gen.rangeText} oluşturuldu · Saat farkı: ${gen.spread}s (uyarıları kontrol edin)${gen.carryText}${draftNote}`,
         'warn'
       );
     }
@@ -1710,8 +1750,48 @@ export default function App() {
                 onClick={() => handleAutoGenerate()}
                 className="px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md whitespace-nowrap"
               >
-                {monthLabel} Çizelgesini Oluştur
+                {generateLabel}
               </button>
+            </div>
+          )}
+
+          {managerView === 'schedule' && teamPeriodLength !== 'month' && (
+            <div
+              className="mb-4 bg-white border border-slate-200 rounded-lg px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 no-print"
+              data-testid="team-period-bar"
+            >
+              <div className="text-xs text-slate-700 min-w-0">
+                <span className="font-semibold text-slate-900">Vardiya programı: {PERIOD_LABEL[teamPeriodLength]}</span>
+                {isWeekly(teamPeriodLength)
+                  ? ' · Liste Pazartesi başlar, Pazar biter. Önceki dönemin Pazar gecesi nöbet tutan Pazartesi boş kalır.'
+                  : ' · Otomatik dağıt bu ayı ve sonraki iki ayı art arda oluşturur; ay geçişlerinde son gece nöbet tutan ilk gün boş kalır.'}
+              </div>
+              {isWeekly(teamPeriodLength) && selectedWeekly && (
+                <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                  <label className="text-xs text-slate-600" htmlFor="team-period-select">
+                    Dönem
+                  </label>
+                  <select
+                    id="team-period-select"
+                    value={selectedWeekly.start}
+                    onChange={(e) => setWeeklyStartPick(e.target.value)}
+                    className="px-2 py-1.5 text-xs font-mono border border-slate-200 rounded-md bg-white"
+                  >
+                    {weeklyPeriods.map((p) => (
+                      <option key={p.start} value={p.start}>
+                        {formatPeriodRange(p)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleAutoGenerate()}
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md whitespace-nowrap"
+                  >
+                    Bu dönemi oluştur
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1842,39 +1922,12 @@ export default function App() {
               onUpdateTeamMeta={(patch) => updateTeam(currentTeam.id, (t) => ({ ...t, ...patch }))}
               onSaveRules={(newRules, regenerateAfter) => {
                 if (regenerateAfter) {
-                  const freshCal = buildMonthCalendar(
-                    year,
-                    monthIndex,
-                    newRules,
-                    rawMonthSchedule.overrides
-                  );
-                  const res = generateFairSchedule(
-                    currentTeam.members,
-                    freshCal,
-                    currentTeam.requests,
-                    newRules,
-                    activeSchedule,
-                    balanceHistoryFor(currentTeam)
-                  );
-                  updateTeam(currentTeam.id, (t) => ({
-                    ...t,
-                    rules: newRules,
-                    schedules: {
-                      ...t.schedules,
-                      [monthKey]: {
-                        ...rawMonthSchedule,
-                        cells: res.cells,
-                        overrides: rawMonthSchedule.overrides,
-                        generatedAt: new Date().toISOString(),
-                        balanceReport: res.balanceReport,
-                      },
-                    },
-                  }));
-                  setWarningsByKey((prev) => ({ ...prev, [warningKey]: res.warnings }));
+                  const gen = runPeriodGeneration(currentTeam, newRules);
+                  applyGeneration(gen, newRules);
                   setManagerView('schedule');
                   showToast(
-                    `Ayarlar güncellendi ve ${monthLabel} çizelgesi yeniden oluşturuldu.`,
-                    res.spreadHours <= newRules.maxHourGap ? 'success' : 'warn'
+                    `Ayarlar güncellendi ve ${gen.rangeText} yeniden oluşturuldu.${gen.carryText}`,
+                    gen.spread <= newRules.maxHourGap ? 'success' : 'warn'
                   );
                 } else {
                   updateTeam(currentTeam.id, (t) => ({ ...t, rules: newRules }));

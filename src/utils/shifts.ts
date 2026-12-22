@@ -242,6 +242,7 @@ export function createDefaultRules(shiftCount = 2): TeamRules {
     shareRequestsWithTeam: true,
     workAreaCount: 1,
     workAreas: [],
+    periodLength: 'month',
   };
 }
 

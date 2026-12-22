@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShiftDefinition, TeamRules } from '../types';
+import { PERIOD_OPTIONS, PERIOD_QUESTION } from '../utils/periods';
 import { calcHoursBetween, deriveShiftCode, syncShiftsForCount, syncWorkAreasForCount } from '../utils/shifts';
 
 interface ShiftRulesEditorProps {
@@ -61,6 +62,36 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
 
   return (
     <div className={compact ? 'space-y-5' : 'space-y-6'}>
+      {/* Schedule period length */}
+      <fieldset data-testid="period-length">
+        <legend className="block text-xs font-semibold text-slate-800 mb-1.5">{PERIOD_QUESTION}</legend>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="radiogroup" aria-label={PERIOD_QUESTION}>
+          {PERIOD_OPTIONS.map((o) => {
+            const on = (rules.periodLength ?? 'month') === o.id;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChange({ ...rules, periodLength: o.id })}
+                className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors ${
+                  on ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-800 hover:border-teal-400'
+                }`}
+              >
+                <span className="block font-semibold">{o.label}</span>
+                <span className={`block text-[10px] ${on ? 'text-teal-50' : 'text-slate-500'}`}>{o.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-slate-500 mt-1.5">
+          {(rules.periodLength ?? 'month') === 'week' || rules.periodLength === 'twoWeeks'
+            ? 'Liste her zaman Pazartesi başlar, Pazar biter. Önceki dönemin Pazar gecesi nöbet tutan kişi Pazartesi günü nöbet izninde (boş) kalır.'
+            : 'Liste ayın 1’inden son gününe kadar yazılır. Önceki ayın son gecesi nöbet tutan kişi yeni ayın ilk günü nöbet izninde (boş) kalır.'}
+        </p>
+      </fieldset>
+
       {/* Shift Count Selector */}
       <div>
         <label className="block text-xs font-semibold text-slate-800 mb-1.5">

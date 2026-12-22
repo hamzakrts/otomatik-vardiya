@@ -412,6 +412,17 @@ export function computeScheduleStats(
   };
 }
 
+export interface GenerateOptions {
+  /**
+   * Members who worked a night shift on the day before the first calendar day
+   * (end of the previous week/month). They get nöbet izni (Nİ) on day 1.
+   */
+  carryNightIds?: string[];
+}
+
+/** Day of month for messages (calendar may be a renumbered week range). */
+const dayOfMonth = (day: CalendarDay) => Number(day.dateStr.slice(8, 10));
+
 export interface AutoGenerateResult {
   cells: Record<string, Record<number, ScheduleCell>>;
   warnings: string[];
@@ -434,7 +445,8 @@ export function generateFairSchedule(
   requests: ShiftRequest[],
   rules: TeamRules,
   existingSchedule: MonthSchedule,
-  history?: BalanceHistory
+  history?: BalanceHistory,
+  options: GenerateOptions = {}
 ): AutoGenerateResult {
   const activeMembers = members.filter((m) => m.active && m.approvalStatus !== 'pending');
   const warnings: string[] = [];
@@ -483,6 +495,23 @@ export function generateFairSchedule(
         if (getCode(m.id, day.day + 1) === '' && !isLocked(m.id, day.day + 1)) {
           cells[m.id][day.day + 1] = { code: 'Nİ', locked: false, source: 'post_call' };
         }
+      }
+    }
+  }
+
+  // Nöbet izni on day 1 for whoever worked the last night of the previous period
+  const firstDay = calendarDays[0];
+  if (firstDay) {
+    for (const mid of options.carryNightIds ?? []) {
+      const m = activeMembers.find((x) => x.id === mid);
+      if (!m) continue;
+      const cur = cells[m.id][firstDay.day];
+      if (!cur.locked || cur.code === '') {
+        cells[m.id][firstDay.day] = { code: 'Nİ', locked: false, source: 'post_call' };
+      } else if (!isSpecialOffCode(cur.code)) {
+        warnings.push(
+          `${m.name}: önceki dönemin son günü gece çalıştığı için ${dayOfMonth(firstDay)} ${firstDay.weekdayShort} boş kalmalı, ancak onaylı talep ya da kilitli hücre nedeniyle vardiya yazılı.`
+        );
       }
     }
   }
@@ -774,7 +803,7 @@ export function generateFairSchedule(
         let candidates = activeMembers.filter((m) => canPlaceNight(m.id, day.day, false));
         if (candidates.length === 0) {
           warnings.push(
-            `${day.day} (${day.weekdayShort}) ${shift.name} nöbeti için ${target - current} kişi (günaşırı/dinlenme/izin kuralı nedeniyle) yerleştirilemedi.`
+            `${dayOfMonth(day)} (${day.weekdayShort}) ${shift.name} nöbeti için ${target - current} kişi (günaşırı/dinlenme/izin kuralı nedeniyle) yerleştirilemedi.`
           );
           break;
         }
@@ -822,7 +851,7 @@ export function generateFairSchedule(
         const candidates = activeMembers.filter((m) => canPlaceNonNight(m.id, day.day));
         if (candidates.length === 0) {
           warnings.push(
-            `${day.day} (${day.weekdayShort}) ${shift.name} vardiyası için ${target - current} kişi boş kaldı.`
+            `${dayOfMonth(day)} (${day.weekdayShort}) ${shift.name} vardiyası için ${target - current} kişi boş kaldı.`
           );
           break;
         }
@@ -1266,7 +1295,7 @@ export function generateFairSchedule(
     if (working.length < required) {
       const leaveTxt = onLeave.length ? ` (izinli/raporlu/boşluk: ${onLeave.map(nameOf).join(', ')})` : '';
       assignmentNotes.push(
-        `${day.day} ${day.weekdayShort}: seçili ${list.length} kişiden ${working.length} kişiye vardiya yazılabildi, ${required} kişi gerekiyordu${leaveTxt}.`
+        `${dayOfMonth(day)} ${day.weekdayShort}: seçili ${list.length} kişiden ${working.length} kişiye vardiya yazılabildi, ${required} kişi gerekiyordu${leaveTxt}.`
       );
     }
     const outsiders = activeMembers.filter((m) => {
@@ -1276,7 +1305,7 @@ export function generateFairSchedule(
     });
     if (outsiders.length) {
       assignmentNotes.push(
-        `${day.day} ${day.weekdayShort}: listede olmayan ${outsiders.map((m) => m.name).join(', ')} onaylı talep veya kilitli hücre nedeniyle çalışıyor.`
+        `${dayOfMonth(day)} ${day.weekdayShort}: listede olmayan ${outsiders.map((m) => m.name).join(', ')} onaylı talep veya kilitli hücre nedeniyle çalışıyor.`
       );
     }
   }

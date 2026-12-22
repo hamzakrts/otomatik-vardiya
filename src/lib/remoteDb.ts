@@ -1,3 +1,4 @@
+import { isSchedulePeriod } from '../utils/periods';
 import { supabase } from './supabase';
 import { ShiftRequest, Team, TeamMember, UserAccount, UserRole } from '../types';
 import { buildInitialDatabase } from '../data/seed';
@@ -130,6 +131,7 @@ export function normalizeTeam(t: Team): Team {
         typeof t.rules.shareRequestsWithTeam === 'boolean' ? t.rules.shareRequestsWithTeam : true,
       workAreaCount: typeof t.rules.workAreaCount === 'number' ? t.rules.workAreaCount : 1,
       workAreas: Array.isArray(t.rules.workAreas) ? t.rules.workAreas : [],
+      periodLength: isSchedulePeriod(t.rules.periodLength) ? t.rules.periodLength : 'month',
     },
   };
 }

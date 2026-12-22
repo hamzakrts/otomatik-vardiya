@@ -22,13 +22,15 @@ import {
   formatQuickDate,
   formatSigned,
   generateQuickList,
+  lastDayNightNames,
+  nightBeforeFromHistory,
+  rememberQuickList,
   listDates,
   parseNames,
   QUICK_CODE_COLOR,
   QUICK_CODE_LABEL,
   QUICK_DAILY_HOURS,
   QUICK_LIST_DRAFT_KEY,
-  QUICK_LIST_MAX_DAYS,
   QuickCell,
   QuickCode,
   quickListToCsvBlob,
@@ -43,6 +45,16 @@ import {
   validateQuickSettings,
   weekdayShort,
 } from '../utils/quickList';
+import {
+  formatPeriodRange,
+  isSchedulePeriod,
+  isWeekly,
+  nextPeriodStart,
+  PERIOD_OPTIONS,
+  PERIOD_QUESTION,
+  periodFromStart,
+  SchedulePeriod,
+} from '../utils/periods';
 
 interface QuickListPageProps {
   /** Shown as a back link on the public site */
@@ -55,8 +67,13 @@ interface QuickListPageProps {
 
 interface Draft {
   namesRaw: string;
+  period: SchedulePeriod;
   startDate: string;
   endDate: string;
+  /** Worked the night before the first day → nöbet izni on day 1 */
+  prevNight: string[];
+  /** prevNight was filled from a list made earlier on this device */
+  prevNightFromHistory: boolean;
   dayStart: string;
   dayEnd: string;
   nightStart: string;
@@ -82,8 +99,11 @@ function defaultDraft(): Draft {
   const r = currentMonthRange();
   return {
     namesRaw: '',
+    period: 'month',
     startDate: r.start,
     endDate: r.end,
+    prevNight: [],
+    prevNightFromHistory: false,
     dayStart: '08:00',
     dayEnd: '16:00',
     nightStart: '16:00',
@@ -104,6 +124,11 @@ function loadDraft(): Draft {
     if (raw) {
       const parsed = { ...defaultDraft(), ...(JSON.parse(raw) as Partial<Draft>) };
       if (parsed.result && !parsed.result.settings) parsed.result = null;
+      if (!isSchedulePeriod(parsed.period)) parsed.period = 'month';
+      if (!Array.isArray(parsed.prevNight)) parsed.prevNight = [];
+      const fixed = periodFromStart(parsed.period, parsed.startDate || currentMonthRange().start);
+      parsed.startDate = fixed.start;
+      parsed.endDate = fixed.end;
       return parsed;
     }
   } catch {
@@ -113,6 +138,11 @@ function loadDraft(): Draft {
 }
 
 const fmtDate = (d: string) => d.split('-').reverse().join('.');
+const addDay = (d: string, delta: number) => {
+  const [y, m, day] = d.split('-').map(Number);
+  const dt = new Date(y, m - 1, day + delta);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+};
 
 const EDIT_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
   { code: 'Yİ', label: 'İzin', hint: 'Çalışmaz, o günün saati borcundan düşülür' },
@@ -156,6 +186,8 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
       names,
       startDate: draft.startDate,
       endDate: draft.endDate,
+      period: draft.period,
+      prevNight: draft.prevNight.filter((p) => names.includes(p)),
       dayStart: draft.dayStart,
       dayEnd: draft.dayEnd,
       nightStart: draft.nightStart,
@@ -164,7 +196,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
       midStart: draft.midStart,
       midEnd: draft.midEnd,
     }),
-    [names, draft.startDate, draft.endDate, draft.dayStart, draft.dayEnd, draft.nightStart, draft.nightEnd, draft.hasMid, draft.midStart, draft.midEnd]
+    [names, draft.period, draft.prevNight, draft.startDate, draft.endDate, draft.dayStart, draft.dayEnd, draft.nightStart, draft.nightEnd, draft.hasMid, draft.midStart, draft.midEnd]
   );
   const hours = shiftHours(settings);
   const settingsKey = JSON.stringify(settings);
@@ -173,7 +205,40 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
   const result = draft.result && JSON.stringify(draft.result.settings) === settingsKey ? draft.result : null;
   const dates = useMemo(() => listDates(draft.startDate, draft.endDate), [draft.startDate, draft.endDate]);
   const days = useMemo(() => dates.map(dayInfo), [dates]);
-  const matrix: QuickCell[][] = result ? result.cells : buildBlankCells(names, dates, draft.manual);
+  const prevNightSet = new Set(settings.prevNight);
+  const matrix: QuickCell[][] = result
+    ? result.cells
+    : buildBlankCells(names, dates, draft.manual).map((row, p) =>
+        prevNightSet.has(names[p]) && row.length > 0 && !row[0].manual ? [{ code: 'Nİ' as const }, ...row.slice(1)] : row
+      );
+
+  /** Moves the list to the period starting at `pickedStart`; fills last-night workers from this device. */
+  const choosePeriod = (period: SchedulePeriod, pickedStart: string, carry?: string[]) => {
+    if (!pickedStart) return;
+    const r = periodFromStart(period, pickedStart);
+    const known = carry ?? nightBeforeFromHistory(r.start);
+    setDraft((prev) => ({
+      ...prev,
+      period,
+      startDate: r.start,
+      endDate: r.end,
+      prevNight: known ?? (r.start === prev.startDate ? prev.prevNight : []),
+      prevNightFromHistory: Boolean(known),
+    }));
+  };
+
+  const togglePrevNight = (name: string) =>
+    setDraft((prev) => ({
+      ...prev,
+      prevNightFromHistory: false,
+      prevNight: prev.prevNight.includes(name) ? prev.prevNight.filter((x) => x !== name) : [...prev.prevNight, name],
+    }));
+
+  const goNextPeriod = () => {
+    if (!result) return;
+    choosePeriod(draft.period, nextPeriodStart(result.dates[result.dates.length - 1]), lastDayNightNames(result));
+    setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 50);
+  };
 
   const showBlank = () => {
     const problem = validateQuickSettings(settings);
@@ -193,7 +258,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
       return;
     }
     setError('');
-    setDraft((prev) => ({ ...prev, matrixShown: true, result: generateQuickList(settings, prev.manual) }));
+    const res = generateQuickList(settings, draft.manual);
+    rememberQuickList(res);
+    setDraft((prev) => ({ ...prev, matrixShown: true, result: res }));
     setCopied(false);
   };
 
@@ -347,35 +414,98 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
           )}
         </label>
 
-        <div className="grid grid-cols-2 gap-3">
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="text-sm font-medium text-slate-800 mb-1.5">{PERIOD_QUESTION}</legend>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label={PERIOD_QUESTION}>
+            {PERIOD_OPTIONS.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={draft.period === o.id}
+                onClick={() => choosePeriod(o.id, draft.startDate)}
+                className={`text-left px-3 py-2 rounded-lg border text-sm transition-colors ${
+                  draft.period === o.id ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-800 hover:border-teal-400'
+                }`}
+              >
+                <div className="font-semibold">{o.label}</div>
+                <div className={`text-[11px] ${draft.period === o.id ? 'text-teal-50' : 'text-slate-500'}`}>{o.hint}</div>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <label className="min-w-0">
-            <span className={labelCls}>Başlangıç tarihi</span>
-            <input
-              type="date"
-              value={draft.startDate}
-              min={bounds.minDate}
-              max={bounds.maxDate}
-              onChange={(e) => setDraft((prev) => ({ ...prev, startDate: e.target.value, endDate: e.target.value > prev.endDate ? e.target.value : prev.endDate }))}
-              className={`${fieldCls} font-mono`}
-              required
-            />
+            <span className={labelCls}>{isWeekly(draft.period) ? 'Başlangıç haftası (Pazartesi)' : 'Başlangıç ayı'}</span>
+            {isWeekly(draft.period) ? (
+              <input
+                type="date"
+                value={draft.startDate}
+                min={bounds.minDate}
+                max={bounds.maxDate}
+                step={7}
+                onChange={(e) => choosePeriod(draft.period, e.target.value)}
+                className={`${fieldCls} font-mono`}
+                required
+              />
+            ) : (
+              <input
+                type="month"
+                value={draft.startDate.slice(0, 7)}
+                min={bounds.minMonthKey}
+                max={bounds.maxMonthKey}
+                onChange={(e) => e.target.value && choosePeriod(draft.period, `${e.target.value}-01`)}
+                className={`${fieldCls} font-mono`}
+                required
+              />
+            )}
           </label>
-          <label className="min-w-0">
-            <span className={labelCls}>Bitiş tarihi</span>
-            <input
-              type="date"
-              value={draft.endDate}
-              min={draft.startDate || bounds.minDate}
-              max={bounds.maxDate}
-              onChange={(e) => set('endDate', e.target.value)}
-              className={`${fieldCls} font-mono`}
-              required
-            />
-          </label>
+          <div className="min-w-0 text-sm rounded-lg bg-slate-50 border border-slate-200 px-3 py-2" data-testid="quick-period-range">
+            <span className="block text-[11px] text-slate-500">Liste aralığı</span>
+            <span className="font-mono font-semibold text-slate-900">{formatPeriodRange({ start: draft.startDate, end: draft.endDate })}</span>
+            <span className="text-xs text-slate-500"> · {dates.length} gün</span>
+          </div>
         </div>
         <p className="text-xs text-slate-500 -mt-3">
-          Son seçilebilir gün {fmtDate(bounds.maxDate)} · bir listede en fazla {QUICK_LIST_MAX_DAYS} gün.
+          {isWeekly(draft.period)
+            ? 'Seçtiğiniz gün hangi haftadaysa liste o haftanın Pazartesi gününden başlar, Pazar günü biter.'
+            : draft.period === 'threeMonths'
+              ? 'Liste seçilen ayın 1’inden başlar, üçüncü ayın son gününe kadar yazılır.'
+              : 'Liste seçilen ayın 1’inden son gününe kadar yazılır.'}{' '}
+          Son seçilebilir gün {fmtDate(bounds.maxDate)}.
         </p>
+
+        {names.length > 0 && (
+          <fieldset className="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 space-y-2" data-testid="quick-prev-night">
+            <legend className="px-1 text-sm font-medium text-slate-800">
+              {fmtDate(addDay(draft.startDate, -1))} gecesi nöbette olan var mı?
+            </legend>
+            <p className="text-xs text-slate-600">
+              Önceki dönemin son günü gece çalışan kişiyi seçin; {fmtDate(draft.startDate)} günü nöbet izninde (boş) kalır.
+              {draft.prevNightFromHistory && ' Bu cihazda hazırlanan önceki listeden otomatik dolduruldu.'}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {names.map((n) => {
+                const on = draft.prevNight.includes(n);
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => togglePrevNight(n)}
+                    className={`max-w-full truncate text-xs px-2.5 py-1 rounded-full border ${
+                      on ? 'bg-indigo-700 border-indigo-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400'
+                    }`}
+                  >
+                    {on ? '✓ ' : ''}
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           {timePair('Gündüz vardiyası', 'dayStart', 'dayEnd', hours.G)}
@@ -462,6 +592,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onBack, onExportTo
                 </span>
                 <button type="button" onClick={generate} className="text-xs font-medium text-teal-800 hover:underline">
                   Yeniden oluştur
+                </button>
+                <button type="button" onClick={goNextPeriod} className="text-xs font-semibold text-indigo-800 hover:underline">
+                  Sonraki dönemi hazırla →
                 </button>
                 <button type="button" onClick={clearAuto} className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:underline">
                   <Eraser className="w-3.5 h-3.5" /> Otomatik hücreleri temizle

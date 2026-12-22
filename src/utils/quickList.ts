@@ -15,6 +15,7 @@ import {
   WEEKDAY_SHORT_TR,
 } from './calendar';
 import { calcHoursBetween } from './shifts';
+import { isWeekly, type SchedulePeriod } from './periods';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -42,6 +43,13 @@ export interface QuickSettings {
   hasMid: boolean;
   midStart: string;
   midEnd: string;
+  /** "Vardiya programınız kaç günlük olacak?" — weekly lists run Monday → Sunday */
+  period?: SchedulePeriod;
+  /**
+   * People who worked the night shift on the day before startDate (end of the
+   * previous list). They are kept free (nöbet izni) on the first day.
+   */
+  prevNight?: string[];
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -91,6 +99,51 @@ export const QUICK_LIST_MAX_PEOPLE = 60;
 export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v2';
 export const QUICK_LIST_DRAFT_KEY = 'ov_quick_list_draft_v1';
 export const QUICK_DAILY_HOURS = 8;
+/** Last-day night workers of lists made on this device, for the next period's day-1 rest. */
+export const QUICK_LIST_HISTORY_KEY = 'ov_quick_list_history_v1';
+
+interface QuickHistoryEntry {
+  endDate: string;
+  night: string[];
+}
+
+function readHistory(): QuickHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(QUICK_LIST_HISTORY_KEY);
+    const list = raw ? (JSON.parse(raw) as QuickHistoryEntry[]) : [];
+    return Array.isArray(list) ? list.filter((e) => e && typeof e.endDate === 'string' && Array.isArray(e.night)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Names on the night shift on the list's last day. */
+export function lastDayNightNames(r: QuickListResult): string[] {
+  const last = r.dates.length - 1;
+  if (last < 0) return [];
+  return r.settings.names.filter((_, p) => r.cells[p]?.[last]?.code === 'N');
+}
+
+/** Remembers who ended the list on a night shift (latest list per end date wins). */
+export function rememberQuickList(r: QuickListResult): void {
+  const endDate = r.dates[r.dates.length - 1];
+  if (!endDate) return;
+  const list = readHistory().filter((e) => e.endDate !== endDate);
+  list.push({ endDate, night: lastDayNightNames(r) });
+  list.sort((a, b) => a.endDate.localeCompare(b.endDate));
+  try {
+    localStorage.setItem(QUICK_LIST_HISTORY_KEY, JSON.stringify(list.slice(-24)));
+  } catch {
+    // storage full or disabled
+  }
+}
+
+/** Night workers of a previous list that ended the day before `startDate`, if one is known. */
+export function nightBeforeFromHistory(startDate: string): string[] | null {
+  const prev = addDaysToDateStr(startDate, -1);
+  const hit = readHistory().find((e) => e.endDate === prev);
+  return hit ? hit.night : null;
+}
 
 export const QUICK_CODE_LABEL: Record<QuickCode, string> = {
   '': '',
@@ -178,6 +231,10 @@ export function validateQuickSettings(s: QuickSettings): string | null {
     return `Tarihler ${fmt(minDate)} ile ${fmt(maxDate)} arasında olmalı.`;
   }
   if (listDates(s.startDate, s.endDate).length > QUICK_LIST_MAX_DAYS) return `Bir listede en fazla ${QUICK_LIST_MAX_DAYS} gün olabilir.`;
+  if (s.period && isWeekly(s.period)) {
+    if (getWeekdayIndexFromDateStr(s.startDate) !== 0) return 'Haftalık liste Pazartesi günü başlamalı.';
+    if (getWeekdayIndexFromDateStr(s.endDate) !== 6) return 'Haftalık liste Pazar günü bitmeli.';
+  }
   const times: [string, string][] = [
     [s.dayStart, 'Gündüz başlangıç'],
     [s.dayEnd, 'Gündüz bitiş'],
@@ -250,6 +307,17 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const setAuto = (p: number, d: number, c: QuickCode) => {
     cells[p][d] = { code: c };
   };
+
+  // Nöbet izni on day 1 for whoever worked the last night of the previous list.
+  const prevNight = new Set((settings.prevNight ?? []).map(lower));
+  for (let p = 0; p < n; p++) {
+    if (!prevNight.has(lower(names[p])) || D === 0) continue;
+    const first = cells[p][0];
+    if (!first.manual) setAuto(p, 0, 'Nİ');
+    else if (isWorkCode(first.code)) {
+      warnings.push(`${names[p]}: önceki dönemin son günü gece çalıştığı için ${fmt(dates[0])} boş kalmalı, ancak elle vardiya yazılmış.`);
+    }
+  }
 
   // Rest day after every hand-entered night shift.
   for (let p = 0; p < n; p++) {
@@ -481,7 +549,13 @@ export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): 
     })
   );
   const hoursOf = (c: QuickCode) => (c === 'G' ? r.hours.G : c === 'N' ? r.hours.N : c === 'A' ? r.hours.A : 0);
-  const warnings = r.warnings.filter((w) => !w.includes('gece sonrası olmasına rağmen'));
+  const warnings = r.warnings.filter((w) => !w.includes('gece sonrası olmasına rağmen') && !w.includes('önceki dönemin son günü'));
+  const prevNight = new Set((r.settings.prevNight ?? []).map(lower));
+  cells.forEach((row, p) => {
+    if (prevNight.has(lower(names[p])) && row.length > 0 && isWorkCode(row[0].code)) {
+      warnings.unshift(`${names[p]}: önceki dönemin son günü gece çalıştığı için ${fmt(r.dates[0])} boş kalmalı, ancak vardiya yazılmış.`);
+    }
+  });
   cells.forEach((row, p) =>
     row.forEach((c, d) => {
       if (c.code === 'N' && d + 1 < row.length && isWorkCode(row[d + 1].code)) {

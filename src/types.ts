@@ -94,6 +94,8 @@ export interface TeamRules {
   workAreaCount: number;
   /** Named work areas when workAreaCount > 1 */
   workAreas: WorkArea[];
+  /** "Vardiya programınız kaç günlük olacak?" (default 1 Ay) */
+  periodLength?: 'week' | 'twoWeeks' | 'month' | 'threeMonths';
 }
 
 export interface ScheduleCell {

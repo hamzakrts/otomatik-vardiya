@@ -1,3 +1,4 @@
+import { PERIOD_LABEL, PERIOD_QUESTION } from '../utils/periods';
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Edit3, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Team, TeamRules } from '../types';
@@ -246,6 +247,10 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                       : 'Kapalı'}
                   </dd>
                 </div>
+                <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100" data-testid="period-summary">
+                  <dt className="text-slate-500">{PERIOD_QUESTION}</dt>
+                  <dd className="font-semibold text-teal-800 text-right">{PERIOD_LABEL[team.rules.periodLength ?? 'month']}</dd>
+                </div>
                 <div className="flex justify-between gap-3 py-1.5 border-b border-slate-100">
                   <dt className="text-slate-500">En az – en çok çalışan saat farkı</dt>
                   <dd className="font-mono font-semibold text-teal-800 text-right">
@@ -301,7 +306,11 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Kaydet ve {monthLabel} Çizelgesini Yenile
+                  {draftRules.periodLength === 'week' || draftRules.periodLength === 'twoWeeks'
+                    ? 'Kaydet ve Seçili Dönemi Yenile'
+                    : draftRules.periodLength === 'threeMonths'
+                      ? `Kaydet ve ${monthLabel} + 2 Ayı Yenile`
+                      : `Kaydet ve ${monthLabel} Çizelgesini Yenile`}
                 </button>
               </div>
             </div>
@@ -322,7 +331,11 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors"
           >
             <RefreshCw className="w-4 h-4" />
-            {monthLabel} Çizelgesini Yeniden Dağıt
+            {team.rules.periodLength === 'week' || team.rules.periodLength === 'twoWeeks'
+              ? 'Seçili Dönemi Yeniden Dağıt'
+              : team.rules.periodLength === 'threeMonths'
+                ? `${monthLabel} ve Sonraki 2 Ayı Yeniden Dağıt`
+                : `${monthLabel} Çizelgesini Yeniden Dağıt`}
           </button>
         </div>
 
