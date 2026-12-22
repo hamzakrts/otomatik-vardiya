@@ -1,4 +1,5 @@
 import {
+  BalanceHistory,
   CalendarDay,
   DayCoverage,
   FairnessSummary,
@@ -9,11 +10,14 @@ import {
   ShiftRequest,
   TeamMember,
   TeamRules,
+  WeekendBalanceReport,
+  WeekendBalanceRow,
 } from '../types';
 import {
   addDaysToDateStr,
   computeMonthlyWorkHours,
   getWeekdayIndexFromDateStr,
+  isTrackedSpecialDate,
 } from './calendar';
 
 export function getPrimaryNightShift(shifts: ShiftDefinition[]): ShiftDefinition | undefined {
@@ -30,7 +34,7 @@ export function isShiftNight(code: string, shifts: ShiftDefinition[]): boolean {
 }
 
 export function isSpecialOffCode(code: string): boolean {
-  return code === 'Nİ' || code === 'Yİ' || code === 'B';
+  return code === 'Nİ' || code === 'Yİ' || code === 'R' || code === 'B';
 }
 
 export function getShiftHoursById(code: string, shifts: ShiftDefinition[]): number {
@@ -91,6 +95,9 @@ export function resolveMemberApprovedMap(
       if (req.type === 'yillik_izin') {
         annualLeaveDates.push(dateStr);
         map.set(dateStr, { code: 'Yİ', source: 'request' });
+      } else if (req.type === 'rapor') {
+        // Sick leave overrides any other request on that date
+        map.set(dateStr, { code: 'R', source: 'request' });
       } else if (req.type === 'bosluk') {
         if (!map.has(dateStr)) {
           map.set(dateStr, { code: 'B', source: 'request' });
@@ -260,10 +267,15 @@ export function computeScheduleStats(
     let blankOffDays = 0;
     let workedHours = 0;
     let annualLeaveHours = 0;
+    let reportDays = 0;
+    let reportHours = 0;
 
     for (const day of calendarDays) {
       const code = row[day.day]?.code ?? '';
-      if (code === 'Nİ') {
+      if (code === 'R') {
+        reportDays += 1;
+        reportHours += rules.annualLeaveHoursPerDay;
+      } else if (code === 'Nİ') {
         restDays += 1;
       } else if (code === 'Yİ') {
         annualLeaveDays += 1;
@@ -288,7 +300,7 @@ export function computeScheduleStats(
       }
     }
 
-    const totalHours = workedHours + annualLeaveHours;
+    const totalHours = workedHours + annualLeaveHours + reportHours;
 
     return {
       memberId: member.id,
@@ -303,6 +315,8 @@ export function computeScheduleStats(
       blankOffDays,
       workedHours,
       annualLeaveHours,
+      reportDays,
+      reportHours,
       totalHours,
       diffFromAverage: 0,
       overtimeHours: 0,
@@ -402,6 +416,7 @@ export interface AutoGenerateResult {
   cells: Record<string, Record<number, ScheduleCell>>;
   warnings: string[];
   spreadHours: number;
+  balanceReport?: WeekendBalanceReport;
 }
 
 /**
@@ -418,7 +433,8 @@ export function generateFairSchedule(
   calendarDays: CalendarDay[],
   requests: ShiftRequest[],
   rules: TeamRules,
-  existingSchedule: MonthSchedule
+  existingSchedule: MonthSchedule,
+  history?: BalanceHistory
 ): AutoGenerateResult {
   const activeMembers = members.filter((m) => m.active && m.approvalStatus !== 'pending');
   const warnings: string[] = [];
@@ -471,12 +487,102 @@ export function generateFairSchedule(
     }
   }
 
+  // ---- Selected-day staff lists, availability-aware weekend balance, history carry ----
+  const dayAssignments = existingSchedule.dayAssignments ?? {};
+  const activeIdSet = new Set(activeMembers.map((m) => m.id));
+  const assignedListFor = (d: number): string[] | null => {
+    const list = (dayAssignments[d] ?? []).filter((id) => activeIdSet.has(id));
+    return list.length > 0 ? list : null;
+  };
+  /** On days with a manager-chosen list, only listed members may get a shift */
+  const allowedOn = (mid: string, d: number): boolean => {
+    const list = assignedListFor(d);
+    return !list || list.includes(mid);
+  };
+
+  const dutyIsNight = rules.shifts.some((s) => s.isNight);
+  const shiftIdSet = new Set(rules.shifts.map((s) => s.id));
+  /** "Nöbet" = night shift when the team has one, otherwise any working shift */
+  const isDutyCode = (code: string): boolean =>
+    Boolean(code) &&
+    !isSpecialOffCode(code) &&
+    (dutyIsNight ? isShiftNight(code, rules.shifts) : shiftIdSet.has(code));
+  const isWkDay = (day: CalendarDay): boolean => day.isWeekend || day.isHoliday;
+  const weekendDays = calendarDays.filter(isWkDay);
+  const isLeaveCode = (c: string): boolean => c === 'Yİ' || c === 'R' || c === 'B';
+  const dutyShiftIds = rules.shifts.filter((s) => (dutyIsNight ? s.isNight : true)).map((s) => s.id);
+
+  const availWk: Record<string, number> = {};
+  const availWkIgnoringLists: Record<string, number> = {};
+  for (const m of activeMembers) {
+    let a = 0;
+    let b = 0;
+    for (const day of weekendDays) {
+      if (isLeaveCode(cells[m.id]?.[day.day]?.code ?? '')) continue;
+      b += 1;
+      if (allowedOn(m.id, day.day)) a += 1;
+    }
+    availWk[m.id] = a;
+    availWkIgnoringLists[m.id] = b;
+  }
+  const dutyEligible = (m: TeamMember): boolean => (dutyIsNight ? !m.exemptFromNight : true);
+  const wkSlots = weekendDays.reduce(
+    (acc, day) => acc + dutyShiftIds.reduce((a, id) => a + (day.requiredCounts[id] ?? 0), 0),
+    0
+  );
+  const carryIn = history?.weekendCarry ?? {};
+  const clampCarry = (v: number) => Math.max(-2, Math.min(2, v));
+  const wkEligible = activeMembers.filter((m) => dutyEligible(m) && availWk[m.id] > 0);
+  const sumAvail = wkEligible.reduce((acc, m) => acc + availWk[m.id], 0);
+  const wkTarget: Record<string, number> = {};
+  for (const m of wkEligible) {
+    wkTarget[m.id] = (sumAvail > 0 ? (wkSlots * availWk[m.id]) / sumAvail : 0) + clampCarry(carryIn[m.id] ?? 0);
+  }
+  const countWkDuties = (mid: string): number =>
+    weekendDays.reduce((acc, day) => acc + (isDutyCode(cells[mid]?.[day.day]?.code ?? '') ? 1 : 0), 0);
+  /** maxAbs = largest |duties - availability-fair share| (the "fark" kept within 1) */
+  const wkDev = (): { maxAbs: number; zeros: number } => {
+    if (wkEligible.length < 2) return { maxAbs: 0, zeros: 0 };
+    const devs = wkEligible.map((m) => Math.abs(countWkDuties(m.id) - wkTarget[m.id]));
+    const zeros = wkEligible.filter((m) => countWkDuties(m.id) === 0).length;
+    return { maxAbs: Math.max(...devs), zeros };
+  };
+  /** Rebalancing moves must not push anyone beyond ±1 of their share nor create new zero-weekend members */
+  const wkGuard = (before: { maxAbs: number; zeros: number }): boolean => {
+    if (!rules.balanceWeekends || wkSlots === 0 || wkEligible.length < 2) return true;
+    const after = wkDev();
+    return after.zeros <= before.zeros && after.maxAbs <= Math.max(before.maxAbs, 1) + 1e-9;
+  };
+  const weekendScore = (mid: string, day: CalendarDay): number => {
+    if (!rules.balanceWeekends || !isWkDay(day)) return 0;
+    const cnt = countWkDuties(mid);
+    const target = wkTarget[mid] ?? 0;
+    // Strong priority: nobody available should end the month with zero weekend duties
+    const zeroBonus = cnt === 0 && (availWk[mid] ?? 0) > 0 ? -400 : 0;
+    return (cnt - target) * 85 + zeroBonus;
+  };
+  const specialDayNums = new Set(
+    calendarDays.filter((d) => d.isHoliday || isTrackedSpecialDate(d.dateStr)).map((d) => d.day)
+  );
+  const specialHist = history?.specialCounts ?? {};
+  const countSpecialThisMonth = (mid: string): number => {
+    let c = 0;
+    for (const d of specialDayNums) {
+      const code = cells[mid]?.[d]?.code ?? '';
+      if (code && !isSpecialOffCode(code)) c += 1;
+    }
+    return c;
+  };
+  /** Members who worked fewer special days (history + this month) are preferred on special days */
+  const specialScore = (mid: string, day: CalendarDay): number =>
+    specialDayNums.has(day.day) ? ((specialHist[mid] ?? 0) + countSpecialThisMonth(mid)) * 40 : 0;
+
   // Helper hours (exact: Yİ = annualLeaveHoursPerDay (8s), B = 0s)
   const getMemberHours = (mid: string): number => {
     let total = 0;
     for (const day of calendarDays) {
       const code = getCode(mid, day.day);
-      if (code === 'Yİ') total += rules.annualLeaveHoursPerDay;
+      if (code === 'Yİ' || code === 'R') total += rules.annualLeaveHoursPerDay;
       else if (code && !isSpecialOffCode(code)) {
         total += getShiftHoursById(code, rules.shifts);
       }
@@ -564,6 +670,7 @@ export function generateFairSchedule(
   const canPlaceNight = (mid: string, d: number, ignoreMinGap = false): boolean => {
     const member = activeMembers.find((m) => m.id === mid);
     if (!member || member.exemptFromNight) return false;
+    if (!allowedOn(mid, d)) return false;
     if (getCode(mid, d) !== '' || isLocked(mid, d)) return false;
     // Strict post-call rest: NEVER place night right after or right before another night, or before a locked shift
     if (isShiftNight(getCode(mid, d - 1), rules.shifts)) return false;
@@ -592,6 +699,7 @@ export function generateFairSchedule(
   };
 
   const canPlaceNonNight = (mid: string, d: number): boolean => {
+    if (!allowedOn(mid, d)) return false;
     if (getCode(mid, d) !== '' || isLocked(mid, d)) return false;
     // Strict rule: nobody works the day after a night shift
     if (isShiftNight(getCode(mid, d - 1), rules.shifts)) return false;
@@ -677,18 +785,19 @@ export function generateFairSchedule(
           const ha = getNormalizedHours(a.id) - getLeaveOvertimeBias(a.id);
           const hb = getNormalizedHours(b.id) - getLeaveOvertimeBias(b.id);
 
-          const wkWeight = isWk && rules.balanceWeekends ? 85 : 0;
           const friWeight = day.isFriday && !isWk && rules.balanceFridays ? 30 : 0;
 
           const scoreA =
             ha * 1.4 +
-            sa.wkNights * wkWeight +
+            weekendScore(a.id, day) +
+            specialScore(a.id, day) +
             sa.friNights * friWeight +
             sa.nights * 10 +
             ((memberIdx[a.id] + day.day) % activeMembers.length) * 0.01;
           const scoreB =
             hb * 1.4 +
-            sb.wkNights * wkWeight +
+            weekendScore(b.id, day) +
+            specialScore(b.id, day) +
             sb.friNights * friWeight +
             sb.nights * 10 +
             ((memberIdx[b.id] + day.day) % activeMembers.length) * 0.01;
@@ -733,15 +842,20 @@ export function generateFairSchedule(
           const offPenaltyBreakA = maxOffLimit > 0 && streakA > maxOffLimit ? -(streakA - maxOffLimit) * 45 : 0;
           const offPenaltyBreakB = maxOffLimit > 0 && streakB > maxOffLimit ? -(streakB - maxOffLimit) * 45 : 0;
 
+          const balA = dutyIsNight ? specialScore(a.id, day) : weekendScore(a.id, day) + specialScore(a.id, day);
+          const balB = dutyIsNight ? specialScore(b.id, day) : weekendScore(b.id, day) + specialScore(b.id, day);
+
           const scoreA =
             ha * 2.0 +
             sa.nonNights * 2.5 +
+            balA +
             exemptBonusA +
             offPenaltyBreakA +
             ((memberIdx[a.id] + day.day) % activeMembers.length) * 0.01;
           const scoreB =
             hb * 2.0 +
             sb.nonNights * 2.5 +
+            balB +
             exemptBonusB +
             offPenaltyBreakB +
             ((memberIdx[b.id] + day.day) % activeMembers.length) * 0.01;
@@ -770,6 +884,7 @@ export function generateFairSchedule(
       (a, b) => getNormalizedHours(b.id) - getNormalizedHours(a.id)
     );
     const before = getVariance();
+    const wkBefore = wkDev();
     // Stop early when already within the manager-configured maxHourGap
     const stopSpread =
       maxAnnualLeaveDays > 0 ? rules.maxHourGap : Math.min(4, rules.maxHourGap);
@@ -793,7 +908,7 @@ export function generateFairSchedule(
         const after = getVariance();
         const violatesOff =
           maxOffLimit > 0 && getMaxOffStreakForMember(hiId) > Math.max(maxOffLimit, prevHiMaxOff);
-        if (!violatesOff && after.sumSq < before.sumSq - 0.5 && after.spread <= before.spread) {
+        if (!violatesOff && after.sumSq < before.sumSq - 0.5 && after.spread <= before.spread && wkGuard(wkBefore)) {
           return true;
         }
         cells[hiId][day.day] = { code: c, locked: false, source: 'auto' };
@@ -820,7 +935,7 @@ export function generateFairSchedule(
             cells[hiId][dayM.day] = { code: cm, locked: false, source: 'auto' };
 
             const after = getVariance();
-            if (after.sumSq < before.sumSq - 0.5 && after.spread <= before.spread) {
+            if (after.sumSq < before.sumSq - 0.5 && after.spread <= before.spread && wkGuard(wkBefore)) {
               return true;
             }
 
@@ -840,7 +955,7 @@ export function generateFairSchedule(
         if (canPlaceNight(loId, dayN.day, false)) {
           placeNight(loId, dayN.day, cn);
           const after = getVariance();
-          if (after.sumSq < before.sumSq - 0.5 && after.spread <= before.spread) {
+          if (after.sumSq < before.sumSq - 0.5 && after.spread <= before.spread && wkGuard(wkBefore)) {
             return true;
           }
           removeNight(loId, dayN.day);
@@ -920,6 +1035,7 @@ export function generateFairSchedule(
           );
           if (donHours < recHours && recHours >= maxOtherHours) continue;
 
+          const wkBefore42 = wkDev();
           const beforePoolSpread = getRawSpreadForPool([receiver.id, donor.id]);
           const beforeCompSpread = getComparisonSpreadOnly();
           const maxAllowedPoolSpread = Math.max(rules.maxHourGap, beforePoolSpread);
@@ -947,7 +1063,8 @@ export function generateFairSchedule(
               !violatesOff &&
               afterPoolSpread <= maxAllowedPoolSpread &&
               afterCompSpread <= maxAllowedCompSpread &&
-              getMemberHours(receiver.id) > recHours
+              getMemberHours(receiver.id) > recHours &&
+              wkGuard(wkBefore42)
             ) {
               moved = true;
               break;
@@ -985,7 +1102,8 @@ export function generateFairSchedule(
                 if (
                   afterPoolSpread <= maxAllowedPoolSpread &&
                   afterCompSpread <= maxAllowedCompSpread &&
-                  getMemberHours(receiver.id) > recHours
+                  getMemberHours(receiver.id) > recHours &&
+                  wkGuard(wkBefore42)
                 ) {
                   moved = true;
                   break;
@@ -1100,9 +1218,81 @@ export function generateFairSchedule(
     }
   }
 
+  // ---- Weekend balance report, zero-weekend reasons, selected-day list conflicts ----
+  const nameOf = (mid: string) => activeMembers.find((m) => m.id === mid)?.name ?? members.find((m) => m.id === mid)?.name ?? mid;
+  const finalDev = wkDev();
+  const withinOne = !rules.balanceWeekends || wkSlots === 0 || wkEligible.length < 2 || finalDev.maxAbs <= 1 + 1e-9;
+  const rows: WeekendBalanceRow[] = activeMembers
+    .filter((m) => dutyEligible(m))
+    .map((m) => ({
+      memberId: m.id,
+      name: m.name,
+      available: availWk[m.id] ?? 0,
+      duties: countWkDuties(m.id),
+      expected: Math.round((wkTarget[m.id] ?? 0) * 10) / 10,
+      carryIn: Math.round((carryIn[m.id] ?? 0) * 10) / 10,
+    }));
+
+  if (!withinOne) {
+    warnings.push(
+      `Hafta sonu nöbet dengesi müsaitliğe göre ±1 içinde tutulamadı (en büyük sapma ${finalDev.maxAbs.toFixed(1)}). Kalan açık sonraki ayların denge puanına devredildi.`
+    );
+  }
+
+  const zeroNotes: string[] = [];
+  if (wkSlots > 0) {
+    for (const m of activeMembers.filter((x) => dutyEligible(x))) {
+      if (countWkDuties(m.id) > 0) continue;
+      if ((availWkIgnoringLists[m.id] ?? 0) === 0) {
+        zeroNotes.push(`${m.name}: bu ay tüm hafta sonu/tatil günlerinde izinli, raporlu veya boşlukta olduğu için hafta sonu nöbeti yazılmadı.`);
+      } else if ((availWk[m.id] ?? 0) === 0) {
+        zeroNotes.push(`${m.name}: müsait olduğu hafta sonu günlerinin hepsinde seçili gün listesinde yer almadığı için hafta sonu nöbeti yazılamadı.`);
+      } else {
+        zeroNotes.push(`${m.name}: müsait olduğu hafta sonlarında dinlenme/günaşırı kuralları ve kadro dağılımı nedeniyle hafta sonu nöbeti yazılamadı.`);
+      }
+    }
+  }
+
+  const assignmentNotes: string[] = [];
+  for (const day of calendarDays) {
+    const list = assignedListFor(day.day);
+    if (!list) continue;
+    const required = rules.shifts.reduce((acc, sh) => acc + (day.requiredCounts[sh.id] ?? 0), 0);
+    const working = list.filter((mid) => {
+      const c = cells[mid]?.[day.day]?.code ?? '';
+      return Boolean(c) && !isSpecialOffCode(c);
+    });
+    const onLeave = list.filter((mid) => isLeaveCode(cells[mid]?.[day.day]?.code ?? ''));
+    if (working.length < required) {
+      const leaveTxt = onLeave.length ? ` (izinli/raporlu/boşluk: ${onLeave.map(nameOf).join(', ')})` : '';
+      assignmentNotes.push(
+        `${day.day} ${day.weekdayShort}: seçili ${list.length} kişiden ${working.length} kişiye vardiya yazılabildi, ${required} kişi gerekiyordu${leaveTxt}.`
+      );
+    }
+    const outsiders = activeMembers.filter((m) => {
+      if (list.includes(m.id)) return false;
+      const c = cells[m.id]?.[day.day]?.code ?? '';
+      return Boolean(c) && !isSpecialOffCode(c);
+    });
+    if (outsiders.length) {
+      assignmentNotes.push(
+        `${day.day} ${day.weekdayShort}: listede olmayan ${outsiders.map((m) => m.name).join(', ')} onaylı talep veya kilitli hücre nedeniyle çalışıyor.`
+      );
+    }
+  }
+  warnings.push(...assignmentNotes);
+
   return {
     cells,
     warnings: Array.from(new Set(warnings)),
     spreadHours: finalStats.summary.spreadHours,
+    balanceReport: {
+      generatedAt: new Date().toISOString(),
+      withinOne,
+      spread: Math.round(finalDev.maxAbs * 10) / 10,
+      rows,
+      zeroNotes,
+      assignmentNotes,
+    },
   };
 }

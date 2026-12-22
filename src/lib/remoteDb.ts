@@ -45,6 +45,8 @@ export interface TeamMessage {
   sender_name: string;
   body: string;
   created_at: string;
+  /** Storage path of an attached photo (`<TEAM_CODE>/...`), if any */
+  image_path?: string | null;
 }
 
 const USER_COLUMNS = 'id,name,username,role,team_id,member_id';
@@ -194,8 +196,23 @@ export async function findTeamByCode(code: string): Promise<{ id: string; name: 
   return data ?? null;
 }
 
-/** Loads full teams (with members and requests) by id. */
-export async function fetchTeams(teamIds: string[]): Promise<Team[]> {
+/**
+ * Strips manager-only data before a team reaches an employee session: unpublished draft
+ * cells, selected-day staff lists and generation reports (which feed the manager's tally).
+ * Employees still get published schedules, rules, members and requests.
+ */
+export function sanitizeTeamForViewer(team: Team, viewer?: UserAccount | null): Team {
+  if (!viewer || viewer.role === 'manager') return team;
+  const schedules: Team['schedules'] = {};
+  for (const [mk, s] of Object.entries(team.schedules ?? {})) {
+    const { dayAssignments: _d, balanceReport: _b, ...rest } = s;
+    schedules[mk] = { ...rest, cells: {} };
+  }
+  return { ...team, schedules };
+}
+
+/** Loads full teams (with members and requests) by id; pass the viewer to apply role filtering. */
+export async function fetchTeams(teamIds: string[], viewer?: UserAccount | null): Promise<Team[]> {
   const ids = [...new Set(teamIds.filter(Boolean))];
   if (ids.length === 0) return [];
   const [teamsRes, membersRes, requestsRes] = await Promise.all([
@@ -214,7 +231,7 @@ export async function fetchTeams(teamIds: string[]): Promise<Team[]> {
   const members = (membersRes.data ?? []) as MemberRow[];
   const requests = (requestsRes.data ?? []) as RequestRow[];
   return ((teamsRes.data ?? []) as TeamRow[]).map((row) =>
-    normalizeTeam({
+    sanitizeTeamForViewer(normalizeTeam({
       ...(row.data as Team),
       id: row.id,
       code: row.code,
@@ -222,16 +239,16 @@ export async function fetchTeams(teamIds: string[]): Promise<Team[]> {
       managerId: row.manager_id,
       members: members.filter((m) => m.team_id === row.id).map((m) => m.data),
       requests: requests.filter((r) => r.team_id === row.id).map((r) => r.data),
-    })
+    }), viewer)
   );
 }
 
 /** Every team the user should see: managers get their managed teams, employees their own. */
 export async function fetchWorkspaceTeams(user: UserAccount): Promise<Team[]> {
-  if (user.role !== 'manager') return fetchTeams([user.teamId]);
+  if (user.role !== 'manager') return fetchTeams([user.teamId], user);
   const { data, error } = await supabase.from('ov_teams').select('id').eq('manager_id', user.id);
   if (error) fail('Ekipler okunamadı', error);
-  return fetchTeams([user.teamId, ...(data ?? []).map((r) => r.id as string)]);
+  return fetchTeams([user.teamId, ...(data ?? []).map((r) => r.id as string)], user);
 }
 
 /**
@@ -273,8 +290,13 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * individual member rows and individual request rows. `prev` undefined means
  * every member and request is new.
  */
-export async function pushTeamDiff(prev: Team | undefined, next: Team): Promise<void> {
-  if (prev) {
+export async function pushTeamDiff(
+  prev: Team | undefined,
+  next: Team,
+  opts: { allowCore?: boolean } = {}
+): Promise<void> {
+  // Employee sessions hold a filtered copy of the team; they must never overwrite rules/schedules.
+  if (prev && opts.allowCore !== false) {
     const { members: _pm, requests: _pr, ...prevCore } = prev;
     const { members: _nm, requests: _nr, ...nextCore } = next;
     if (!same(prevCore, nextCore)) {
@@ -353,36 +375,101 @@ export async function ensureDemoSeed(reset = false): Promise<void> {
 /* Team messages                                                       */
 /* ------------------------------------------------------------------ */
 
+export const TEAM_PHOTO_BUCKET = 'team-photos';
+const MESSAGE_COLUMNS = 'id,team_id,sender_user_id,sender_name,body,created_at';
+const MESSAGE_COLUMNS_WITH_IMAGE = `${MESSAGE_COLUMNS},image_path`;
+
+/** True when the database has not been migrated for photos yet (image_path column missing). */
+function isMissingImageColumn(error: { message?: string; code?: string } | null): boolean {
+  return Boolean(error && (error.code === '42703' || error.code === 'PGRST204' || /image_path/.test(error.message ?? '')));
+}
+
 export async function fetchTeamMessages(teamId: string, limit = 100): Promise<TeamMessage[]> {
-  const { data, error } = await supabase
-    .from('team_messages')
-    .select('id,team_id,sender_user_id,sender_name,body,created_at')
-    .eq('team_id', teamId)
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  const query = (cols: string) =>
+    supabase
+      .from('team_messages')
+      .select(cols)
+      .eq('team_id', teamId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+  let { data, error } = await query(MESSAGE_COLUMNS_WITH_IMAGE);
+  if (isMissingImageColumn(error)) ({ data, error } = await query(MESSAGE_COLUMNS));
   if (error) fail('Mesajlar okunamadı', error);
-  return ((data ?? []) as TeamMessage[]).reverse();
+  return ((data ?? []) as unknown as TeamMessage[]).reverse();
+}
+
+/** Shrinks a phone photo to at most `maxSide` px and re-encodes it as JPEG (keeps GIFs as-is). */
+async function prepareImage(file: File, maxSide = 1600): Promise<{ blob: Blob; ext: string; type: string }> {
+  if (file.type === 'image/gif') return { blob: file, ext: 'gif', type: file.type };
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+    if (blob) return { blob, ext: 'jpg', type: 'image/jpeg' };
+  } catch {
+    // fall through to the original file (e.g. formats the browser cannot decode)
+  }
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  return { blob: file, ext, type: file.type || 'image/jpeg' };
+}
+
+/**
+ * Uploads a photo into the team's folder (`<TEAM_CODE>/...`). Storage policies only accept
+ * paths whose first folder is an existing team code.
+ */
+export async function uploadTeamPhoto(team: Pick<Team, 'code'>, file: File): Promise<string> {
+  const teamCode = normalizeTeamCode(team.code);
+  if (!teamCode) throw new Error('Fotoğraf yüklenemedi: aktif ekibin oturum kodu bulunamadı.');
+  if (!file.type.startsWith('image/')) throw new Error('Yalnızca fotoğraf (resim) dosyası gönderilebilir.');
+  const { blob, ext, type } = await prepareImage(file);
+  if (blob.size > 5 * 1024 * 1024) throw new Error('Fotoğraf 5 MB sınırını aşıyor.');
+  const path = `${teamCode}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from(TEAM_PHOTO_BUCKET).upload(path, blob, {
+    contentType: type,
+    upsert: false,
+  });
+  if (error) fail('Fotoğraf yüklenemedi', error);
+  return path;
+}
+
+/** Short-lived URL for showing a team photo (requires the read policy for the team folder). */
+export async function getTeamPhotoUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(TEAM_PHOTO_BUCKET).createSignedUrl(path, 60 * 60);
+  if (error || !data?.signedUrl) fail('Fotoğraf açılamadı', error);
+  return data!.signedUrl;
 }
 
 /** Saves a message for the active team; team_code (required by the table) is the team's join code. */
 export async function sendTeamMessage(
   team: Pick<Team, 'id' | 'code'>,
   sender: UserAccount,
-  body: string
+  body: string,
+  imagePath?: string
 ): Promise<TeamMessage> {
   const teamCode = normalizeTeamCode(team.code);
   if (!teamCode) throw new Error('Mesaj gönderilemedi: aktif ekibin oturum kodu bulunamadı.');
+  const row: Record<string, unknown> = {
+    team_id: team.id,
+    team_code: teamCode,
+    sender_user_id: sender.id,
+    sender_name: sender.name,
+    body: body.trim(),
+  };
+  if (imagePath) row.image_path = imagePath;
   const { data, error } = await supabase
     .from('team_messages')
-    .insert({
-      team_id: team.id,
-      team_code: teamCode,
-      sender_user_id: sender.id,
-      sender_name: sender.name,
-      body: body.trim(),
-    })
-    .select('id,team_id,sender_user_id,sender_name,body,created_at')
+    .insert(row)
+    .select(imagePath ? MESSAGE_COLUMNS_WITH_IMAGE : MESSAGE_COLUMNS)
     .single();
-  if (error) fail('Mesaj gönderilemedi', error);
-  return data as TeamMessage;
+  if (error) {
+    if (imagePath && isMissingImageColumn(error)) {
+      throw new Error('Fotoğraf gönderimi için veritabanı güncellemesi (migration_002) henüz çalıştırılmamış.');
+    }
+    fail('Mesaj gönderilemedi', error);
+  }
+  return data as unknown as TeamMessage;
 }

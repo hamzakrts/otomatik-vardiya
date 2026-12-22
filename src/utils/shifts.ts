@@ -283,6 +283,13 @@ export function getCellDisplayInfo(
       toneClass: 'bg-amber-50 text-amber-900 font-semibold border-amber-200/80',
     };
   }
+  if (code === 'R') {
+    return {
+      short: 'R',
+      label: 'Rapor (sağlık izni)',
+      toneClass: 'bg-orange-50 text-orange-900 font-semibold border-orange-200/80',
+    };
+  }
   if (code === 'B') {
     return {
       short: 'B',

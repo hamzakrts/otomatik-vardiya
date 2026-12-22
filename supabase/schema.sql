@@ -330,3 +330,48 @@ begin
     end if;
   end loop;
 end $$;
+
+-- =========================================================================
+-- 8. Fotoğraflı ekip mesajları (migration_002_team_photos.sql ile aynı)
+-- =========================================================================
+
+-- 1. Mesaja fotoğraf yolu
+alter table public.team_messages add column if not exists image_path text;
+
+-- Fotoğraflı mesajda metin boş olabilir; fotoğraf yolu mesajın kendi ekip klasöründe olmalı.
+alter table public.team_messages drop constraint if exists team_messages_body_check;
+alter table public.team_messages add constraint team_messages_body_check check (
+  (image_path is not null and char_length(coalesce(body, '')) <= 2000)
+  or char_length(btrim(coalesce(body, ''))) between 1 and 2000
+) not valid;
+
+alter table public.team_messages drop constraint if exists team_messages_image_path_check;
+alter table public.team_messages add constraint team_messages_image_path_check check (
+  image_path is null or image_path like team_code || '/%'
+) not valid;
+
+-- 2. Depolama alanı (5 MB, yalnızca resim)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('team-photos', 'team-photos', false, 5242880,
+        array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- 3. Depolama izinleri: yalnızca var olan bir ekip kodunun klasörü
+drop policy if exists team_photos_read on storage.objects;
+create policy team_photos_read on storage.objects
+  for select to anon, authenticated
+  using (
+    bucket_id = 'team-photos'
+    and (storage.foldername(name))[1] in (select code from public.ov_teams)
+  );
+
+drop policy if exists team_photos_upload on storage.objects;
+create policy team_photos_upload on storage.objects
+  for insert to anon, authenticated
+  with check (
+    bucket_id = 'team-photos'
+    and (storage.foldername(name))[1] in (select code from public.ov_teams)
+  );

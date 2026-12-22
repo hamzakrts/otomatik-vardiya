@@ -191,7 +191,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                           const isNonWork = d.isWeekend || d.isHoliday;
                           const workAreas = team.rules.workAreas ?? [];
                           const isWorkShift =
-                            Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'B';
+                            Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'R' && code !== 'B';
                           const areaName =
                             isWorkShift && workAreas.length > 1
                               ? getWorkAreaName(cell?.areaId, workAreas)

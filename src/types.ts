@@ -42,7 +42,7 @@ export interface TeamMember {
   approvalStatus?: 'approved' | 'pending';
 }
 
-export type RequestType = 'nobet' | 'bosluk' | 'yillik_izin' | 'gunduz';
+export type RequestType = 'nobet' | 'bosluk' | 'yillik_izin' | 'gunduz' | 'rapor';
 export type RequestStatus = 'bekliyor' | 'onaylandi' | 'reddedildi';
 
 export interface ShiftRequest {
@@ -97,7 +97,7 @@ export interface TeamRules {
 }
 
 export interface ScheduleCell {
-  /** ShiftDefinition.id OR special code: '' | 'Nİ' | 'Yİ' | 'B' */
+  /** ShiftDefinition.id OR special code: '' | 'Nİ' | 'Yİ' | 'R' (rapor) | 'B' */
   code: string;
   /** Assigned work area id when team.rules.workAreas.length > 1 */
   areaId?: string;
@@ -114,6 +114,46 @@ export interface MonthSchedule {
   publishedAt?: string;
   /** Snapshot visible to employees when published=true */
   publishedCells?: Record<string, Record<number, ScheduleCell>>;
+  /**
+   * Manager-chosen staff lists for specific days (day -> member ids). On those days the
+   * generator only assigns shifts to the listed members; conflicts produce warnings, not locks.
+   */
+  dayAssignments?: Record<number, string[]>;
+  /** Result of the last automatic generation (weekend balance badge + constraint notes) */
+  balanceReport?: WeekendBalanceReport;
+}
+
+export interface WeekendBalanceRow {
+  memberId: string;
+  name: string;
+  /** Weekend/holiday days the member could work this month (not on leave/report/blank, allowed by day lists) */
+  available: number;
+  /** Weekend/holiday duty shifts assigned this month */
+  duties: number;
+  /** Fair share for this month given availability, including carried-in deficit */
+  expected: number;
+  /** Deficit carried in from previous months (positive = owed duties) */
+  carryIn: number;
+}
+
+export interface WeekendBalanceReport {
+  generatedAt: string;
+  /** True when every member is within ±1 of their availability-fair weekend share */
+  withinOne: boolean;
+  /** Largest |duties - expected| among members */
+  spread: number;
+  rows: WeekendBalanceRow[];
+  zeroNotes: string[];
+  assignmentNotes: string[];
+}
+
+/** History-derived balancing input (built from the manager-only tally) */
+export interface BalanceHistory {
+  /** Positive = member worked fewer weekend duties than their availability-fair share */
+  weekendCarry: Record<string, number>;
+  /** Number of special days (holidays, 14 Şubat) worked */
+  specialCounts: Record<string, number>;
+  monthsUsed: number;
 }
 
 export interface Team {
@@ -167,7 +207,10 @@ export interface MemberStats {
   blankOffDays: number; // Boşluk requested/assigned
   workedHours: number;
   annualLeaveHours: number; // 8h per annual leave day
-  totalHours: number; // workedHours + annualLeaveHours
+  /** Sick-leave (rapor) days; credited like annual leave hours */
+  reportDays: number;
+  reportHours: number;
+  totalHours: number; // workedHours + annualLeaveHours + reportHours
   diffFromAverage: number;
   overtimeHours: number; // totalHours - mandatoryMonthlyHours
   areaCounts?: Record<string, number>;
@@ -198,5 +241,5 @@ export interface FairnessSummary {
   mandatoryMonthlyHours: number;
 }
 
-export type ManagerView = 'schedule' | 'fairness' | 'requests' | 'staff' | 'messages' | 'settings';
+export type ManagerView = 'schedule' | 'fairness' | 'requests' | 'staff' | 'cetele' | 'messages' | 'settings';
 export type EmployeeView = 'schedule' | 'requests';

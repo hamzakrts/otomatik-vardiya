@@ -68,6 +68,12 @@ const REQUEST_TYPE_OPTIONS: {
     activeClass: 'border-amber-500 bg-amber-50 text-amber-950',
   },
   {
+    type: 'rapor',
+    label: 'Rapor',
+    desc: 'Sağlık raporu (her gün 8 saat çalışmış sayılır, ekipte paylaşılmaz)',
+    activeClass: 'border-orange-500 bg-orange-50 text-orange-950',
+  },
+  {
     type: 'gunduz',
     label: 'Gündüz Çalışma',
     desc: 'Seçilen günlerde gündüz vardiyası tercihi',
@@ -85,6 +91,8 @@ export function getRequestTypeLabel(type: RequestType): { label: string; color: 
       return { label: 'Yıllık İzin', color: 'text-amber-800' };
     case 'gunduz':
       return { label: 'Gündüz Çalışma', color: 'text-sky-800' };
+    case 'rapor':
+      return { label: 'Rapor', color: 'text-orange-800' };
   }
 }
 
@@ -406,7 +414,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                       const isNonWork = day.isWeekend || day.isHoliday;
                       const workAreas = team.rules.workAreas ?? [];
                       const isWorkShift =
-                        Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'B';
+                        Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'R' && code !== 'B';
                       const areaName =
                         isWorkShift && workAreas.length > 1
                           ? getWorkAreaName(cell?.areaId, workAreas)
@@ -745,6 +753,8 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                           <span className="text-[9px] leading-none font-sans font-medium text-amber-700">
                             {existingReq.type === 'yillik_izin'
                               ? 'Yİ'
+                              : existingReq.type === 'rapor'
+                              ? 'R'
                               : existingReq.type === 'bosluk'
                               ? 'B'
                               : existingReq.type === 'nobet'

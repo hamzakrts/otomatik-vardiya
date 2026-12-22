@@ -22,6 +22,7 @@ function escapeHtml(val: string | number): string {
 function getInlineCellColors(code: string, team: Team, isNonWork: boolean): string {
   if (code === 'Nİ') return 'background:#f1f5f9;color:#64748b;';
   if (code === 'Yİ') return 'background:#fef3c7;color:#78350f;font-weight:600;';
+  if (code === 'R') return 'background:#ffedd5;color:#9a3412;font-weight:600;';
   if (code === 'B') return 'background:#ffe4e6;color:#9f1239;font-weight:600;';
   const shift = team.rules.shifts.find((s) => s.id === code);
   if (shift) {
@@ -153,7 +154,7 @@ export function downloadPrintableScheduleHtml(
           const info = getCellDisplayInfo(code, team.rules.shifts);
           const style = getInlineCellColors(code, team, d.isWeekend || d.isHoliday);
           const isWorkShift =
-            Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'B';
+            Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'R' && code !== 'B';
           const areaName =
             isWorkShift && workAreas.length > 1
               ? getWorkAreaName(cell?.areaId, workAreas)

@@ -95,6 +95,43 @@ const MOVABLE_HOLIDAYS: Record<string, HolidayEntry> = {
   '2029-04-27': { name: 'Kurban Bayramı 4. Gün' },
 };
 
+export interface SpecialDay {
+  dateStr: string;
+  name: string;
+  kind: 'holiday' | 'special';
+  halfDay?: boolean;
+}
+
+/** Non-holiday days tracked in the tally (e.g. 14 Şubat) */
+const TRACKED_SPECIAL_DAYS: Record<string, string> = {
+  '02-14': 'Sevgililer Günü (14 Şubat)',
+};
+
+/** All official holidays of a year plus tracked special days, sorted by date. */
+export function listSpecialDays(year: number): SpecialDay[] {
+  const out = new Map<string, SpecialDay>();
+  for (const [md, h] of Object.entries(FIXED_HOLIDAYS)) {
+    const dateStr = `${year}-${md}`;
+    out.set(dateStr, { dateStr, name: h.name, kind: 'holiday', halfDay: h.halfDay });
+  }
+  for (const [dateStr, h] of Object.entries(MOVABLE_HOLIDAYS)) {
+    if (dateStr.startsWith(`${year}-`)) {
+      out.set(dateStr, { dateStr, name: h.name, kind: 'holiday', halfDay: h.halfDay });
+    }
+  }
+  for (const [md, name] of Object.entries(TRACKED_SPECIAL_DAYS)) {
+    const dateStr = `${year}-${md}`;
+    if (!out.has(dateStr)) out.set(dateStr, { dateStr, name, kind: 'special' });
+  }
+  return [...out.values()].sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+}
+
+/** True for official holidays and tracked special days such as 14 Şubat. */
+export function isTrackedSpecialDate(dateStr: string): boolean {
+  const md = dateStr.slice(5);
+  return Boolean(FIXED_HOLIDAYS[md] || MOVABLE_HOLIDAYS[dateStr] || TRACKED_SPECIAL_DAYS[md]);
+}
+
 export function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }

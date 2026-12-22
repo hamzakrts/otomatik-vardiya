@@ -115,6 +115,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             {(
               [
                 ['yillik_izin', 'Yıllık İzin (8s)'],
+                ['rapor', 'Rapor (8s)'],
                 ['bosluk', 'Boşluk / Diğer (0s)'],
                 ['nobet', 'Nöbet'],
                 ['gunduz', 'Gündüz Çalışma'],
@@ -244,6 +245,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             <option value="nobet">Nöbet</option>
             <option value="bosluk">Boşluk</option>
             <option value="yillik_izin">Yıllık İzin</option>
+            <option value="rapor">Rapor</option>
             <option value="gunduz">Gündüz Çalışma</option>
           </select>
         </div>

@@ -3,6 +3,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Clock,
   Copy,
   Check,
@@ -70,6 +71,10 @@ import {
   updateUserTeam,
 } from './lib/remoteDb';
 import { TeamChat } from './components/TeamChat';
+import { DayAssignmentPanel } from './components/DayAssignmentPanel';
+import { BalanceReportCard } from './components/BalanceReportCard';
+import { CeteleView } from './components/CeteleView';
+import { buildBalanceHistory, canViewCetele } from './utils/cetele';
 import { AuthScreen } from './components/AuthScreen';
 import { EmployeePortal } from './components/EmployeePortal';
 import { ScheduleGrid } from './components/ScheduleGrid';
@@ -151,7 +156,10 @@ export default function App() {
   const [booting, setBooting] = useState<boolean>(() => isSupabaseConfigured && Boolean(readSessionUserId()));
   /** Last team state known to match Supabase; local edits are diffed against it. */
   const syncedTeamsRef = useRef<Map<string, Team>>(new Map());
+  /** Current viewer for async refreshes (employees receive teams without manager-only data). */
+  const viewerRef = useRef<UserAccount | null>(null);
   const [managerView, setManagerView] = useState<ManagerView>('schedule');
+  const [employeeTab, setEmployeeTab] = useState<'schedule' | 'messages'>('schedule');
   const [monthKey, setMonthKey] = useState<string>(() => {
     const now = new Date();
     return getMonthKey(now.getFullYear(), now.getMonth());
@@ -225,14 +233,16 @@ export default function App() {
     const synced = syncedTeamsRef.current;
     const changed = db.teams.filter((t) => synced.get(t.id) !== t);
     if (changed.length === 0) return;
+    const me = db.users.find((u) => u.id === db.currentUserId);
+    const canWriteCore = me?.role === 'manager';
     for (const team of changed) {
       const prev = synced.get(team.id);
       synced.set(team.id, team);
-      pushTeamDiff(prev, team).catch((err: Error) => {
+      pushTeamDiff(prev, team, { allowCore: canWriteCore }).catch((err: Error) => {
         showToast(`Kaydedilemedi: ${err.message}`, 'warn');
       });
     }
-  }, [db.teams, db.currentUserId, showToast]);
+  }, [db.teams, db.users, db.currentUserId, showToast]);
 
   // Restore session on load.
   useEffect(() => {
@@ -270,7 +280,7 @@ export default function App() {
       window.clearTimeout(timer);
       timer = window.setTimeout(async () => {
         try {
-          const fresh = await fetchTeams(ids);
+          const fresh = await fetchTeams(ids, viewerRef.current);
           if (cancelled) return;
           const byId = new Map(fresh.map((t) => [t.id, t]));
           for (const t of fresh) syncedTeamsRef.current.set(t.id, t);
@@ -298,6 +308,7 @@ export default function App() {
     () => db.users.find((u) => u.id === db.currentUserId) ?? null,
     [db.users, db.currentUserId]
   );
+  viewerRef.current = currentUser;
 
   const currentTeam = useMemo(
     () => (currentUser ? db.teams.find((t) => t.id === currentUser.teamId) ?? null : null),
@@ -621,6 +632,15 @@ export default function App() {
   const warningKey = currentTeam ? `${currentTeam.id}_${monthKey}` : '';
   const currentWarnings = warningKey ? warningsByKey[warningKey] ?? [] : [];
 
+  /** Tally-based balancing input; only a team's manager can build it. */
+  const balanceHistoryFor = (team: Team) => {
+    try {
+      return buildBalanceHistory(team, currentUser, monthKey);
+    } catch {
+      return undefined;
+    }
+  };
+
   const handleAutoGenerate = (switchToSchedule = false) => {
     if (!currentTeam) return;
     const res = generateFairSchedule(
@@ -628,7 +648,8 @@ export default function App() {
       calendarDays,
       currentTeam.requests,
       currentTeam.rules,
-      activeSchedule
+      activeSchedule,
+      balanceHistoryFor(currentTeam)
     );
 
     updateTeam(currentTeam.id, (t) => ({
@@ -640,6 +661,7 @@ export default function App() {
           cells: res.cells,
           overrides: rawMonthSchedule.overrides,
           generatedAt: new Date().toISOString(),
+          balanceReport: res.balanceReport,
         },
       },
     }));
@@ -760,7 +782,7 @@ export default function App() {
         currentMonth.cells
       );
       if (!merged[memberId]) merged[memberId] = {};
-      const isOff = code === '' || code === 'Nİ' || code === 'Yİ' || code === 'B';
+      const isOff = code === '' || code === 'Nİ' || code === 'Yİ' || code === 'R' || code === 'B';
       merged[memberId][day] = {
         code,
         locked,
@@ -1180,7 +1202,36 @@ export default function App() {
           <PWAInstallButton variant="outline" label="İndir" />
         </div>
 
+        <nav className="bg-white border-b border-slate-200 px-3 lg:px-6 sticky top-16 z-20" aria-label="Çalışan sekmeleri">
+          <div className="max-w-[1440px] mx-auto flex gap-1">
+            {(
+              [
+                ['schedule', 'Çizelgem', Calendar],
+                ['messages', 'Ekip Mesajları', MessageSquare],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setEmployeeTab(id)}
+                aria-current={employeeTab === id ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+                  employeeTab === id
+                    ? 'border-teal-700 text-teal-800'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          {employeeTab === 'messages' ? (
+            <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" />
+          ) : (
           <EmployeePortal
             user={currentUser}
             team={currentTeam}
@@ -1194,9 +1245,7 @@ export default function App() {
             onSubmitRequest={handleAddRequest}
             onDeleteRequest={handleDeleteRequest}
           />
-          <div className="mt-6">
-            <TeamChat team={currentTeam} user={currentUser} />
-          </div>
+          )}
         </main>
 
         {toast && (
@@ -1239,6 +1288,9 @@ export default function App() {
               ).length
             ),
     },
+    ...(canViewCetele(currentTeam, currentUser)
+      ? [{ id: 'cetele' as const, label: 'Çetele', icon: ClipboardList }]
+      : []),
     { id: 'messages', label: 'Ekip Mesajları', icon: MessageSquare },
     { id: 'settings', label: 'Profil ve Ayarlar', icon: SlidersHorizontal },
   ];
@@ -1579,6 +1631,29 @@ export default function App() {
           )}
 
           {managerView === 'schedule' && (
+            <div className="space-y-3 mb-4">
+              {rawMonthSchedule.balanceReport && <BalanceReportCard report={rawMonthSchedule.balanceReport} />}
+              <DayAssignmentPanel
+                calendarDays={calendarDays}
+                members={currentTeam.members}
+                assignments={rawMonthSchedule.dayAssignments ?? {}}
+                onChange={(next) =>
+                  updateTeam(currentTeam.id, (t) => ({
+                    ...t,
+                    schedules: {
+                      ...t.schedules,
+                      [monthKey]: {
+                        ...(t.schedules[monthKey] ?? { cells: {}, overrides: {} }),
+                        dayAssignments: next,
+                      },
+                    },
+                  }))
+                }
+              />
+            </div>
+          )}
+
+          {managerView === 'schedule' && (
             <ScheduleGrid
               team={currentTeam}
               monthLabel={monthLabel}
@@ -1630,6 +1705,10 @@ export default function App() {
             />
           )}
 
+          {managerView === 'cetele' && canViewCetele(currentTeam, currentUser) && (
+            <CeteleView team={currentTeam} viewer={currentUser} monthKey={monthKey} />
+          )}
+
           {managerView === 'messages' && (
             <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" />
           )}
@@ -1653,7 +1732,8 @@ export default function App() {
                     freshCal,
                     currentTeam.requests,
                     newRules,
-                    activeSchedule
+                    activeSchedule,
+                    balanceHistoryFor(currentTeam)
                   );
                   updateTeam(currentTeam.id, (t) => ({
                     ...t,
@@ -1665,6 +1745,7 @@ export default function App() {
                         cells: res.cells,
                         overrides: rawMonthSchedule.overrides,
                         generatedAt: new Date().toISOString(),
+                        balanceReport: res.balanceReport,
                       },
                     },
                   }));

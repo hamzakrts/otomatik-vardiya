@@ -186,6 +186,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
       })),
       { code: 'Nİ', label: 'Nİ · Nöbet İzni', desc: 'Dinlenme' },
       { code: 'Yİ', label: 'Yİ · Yıllık İzin', desc: `${team.rules.annualLeaveHoursPerDay}s` },
+      { code: 'R', label: 'R · Rapor', desc: `${team.rules.annualLeaveHoursPerDay}s` },
       { code: 'B', label: 'B · Boşluk / Diğer', desc: '0s · Kilitli' },
       { code: '', label: 'Temizle', desc: 'Boş bırak' },
     ];
@@ -512,7 +513,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                         const isNonWork = day.isWeekend || day.isHoliday;
                         const workAreas = team.rules.workAreas ?? [];
                         const isWorkShift =
-                          Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'B';
+                          Boolean(code) && code !== 'Nİ' && code !== 'Yİ' && code !== 'R' && code !== 'B';
                         const areaName =
                           isWorkShift && workAreas.length > 1
                             ? getWorkAreaName(cell?.areaId, workAreas)
@@ -705,7 +706,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                       cellPopover.day.day,
                       opt.code,
                       opt.code === '' ? false : true,
-                      opt.code === '' || opt.code === 'Nİ' || opt.code === 'Yİ' || opt.code === 'B'
+                      opt.code === '' || opt.code === 'Nİ' || opt.code === 'Yİ' || opt.code === 'R' || opt.code === 'B'
                         ? undefined
                         : currentPopoverCell?.areaId ?? (team.rules.workAreas?.[0]?.id || undefined)
                     );
@@ -728,6 +729,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
             currentPopoverCell.code !== '' &&
             currentPopoverCell.code !== 'Nİ' &&
             currentPopoverCell.code !== 'Yİ' &&
+            currentPopoverCell.code !== 'R' &&
             currentPopoverCell.code !== 'B' &&
             (team.rules.workAreas?.length ?? 0) > 1 && (
               <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
