@@ -384,7 +384,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                   Saat
                 </th>
                 <th
-                  title={`Fazla Mesai = Toplam Saat − Zorunlu Aylık Saat (${mandatoryHours}s)`}
+                  title="Fazla Mesai = Çalışılan − Zorunlu (izin ve rapor günleri zorunlu saatten düşülür; Hızlı Liste ile aynı)"
                   className="md:sticky md:right-0 md:z-10 bg-slate-50 px-2 py-2 font-semibold text-teal-800 border-l border-slate-200 text-right w-[52px] whitespace-nowrap"
                 >
                   Mesai

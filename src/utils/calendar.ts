@@ -294,6 +294,17 @@ export function getWeekdayIndexFromDateStr(dateStr: string): number {
 }
 
 /** Computes monthly mandatory work hours and equivalent workdays (deducting official holidays and per-day administrative leave hours) */
+/**
+ * Owed hours of one day, the same rule as Hızlı Liste: weekdays 8 h, half days 5 h,
+ * weekends and holidays 0, idari izin hours taken off.
+ */
+export function dayOwedHours(d: CalendarDay): number {
+  if (d.isWeekend) return 0;
+  const baseHours = d.isHalfDay ? 5 : 8;
+  if (d.isAdminLeave) return Math.max(0, baseHours - Math.max(0, d.adminLeaveHours ?? 8));
+  return d.isHoliday ? 0 : baseHours;
+}
+
 export function computeMonthlyWorkHours(calendarDays: CalendarDay[]): {
   workDays: number;
   mandatoryHours: number;

@@ -221,7 +221,10 @@ export interface MemberStats {
   reportHours: number;
   totalHours: number; // workedHours + annualLeaveHours + reportHours
   diffFromAverage: number;
-  overtimeHours: number; // totalHours - mandatoryMonthlyHours
+  /** Owed hours after izin / rapor (the days' owed hours are taken off), as in Hızlı Liste */
+  requiredHours: number;
+  /** workedHours − requiredHours (the same "Fazla Mesai" as Hızlı Liste) */
+  overtimeHours: number;
   areaCounts?: Record<string, number>;
 }
 

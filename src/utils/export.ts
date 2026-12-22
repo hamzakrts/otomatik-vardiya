@@ -1,5 +1,6 @@
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
 import { formatMonthLabel } from './calendar';
+import { formatHours, formatOvertime, overtimeInline } from '../components/HoursSummary';
 import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapText } from './shifts';
 
 function escapeCsvCell(val: string | number): string {
@@ -51,10 +52,12 @@ export function downloadTeamScheduleCsv(
     ...calendarDays.map((d) => `${d.day} ${d.weekdayShort}`),
     ...team.rules.shifts.map((s) => s.name),
     'Yıllık İzin (gün)',
+    'Rapor (gün)',
     'Boşluk (gün)',
-    'Toplam Saat',
-    'Fark',
-    'Fazla Mesai (s)',
+    // same three as Hızlı Liste
+    'Zorunlu',
+    'Çalışılan',
+    'Fazla Mesai',
   ];
 
   const rows: (string | number)[][] = [
@@ -73,10 +76,11 @@ export function downloadTeamScheduleCsv(
       ...dayCells,
       ...team.rules.shifts.map((s) => st?.countsByShift[s.id] ?? 0),
       st?.annualLeaveDays ?? 0,
+      st?.reportDays ?? 0,
       st?.blankOffDays ?? 0,
-      st?.totalHours ?? 0,
-      st?.diffFromAverage ?? 0,
-      st?.overtimeHours ?? 0,
+      formatHours(st?.requiredHours ?? 0),
+      formatHours(st?.workedHours ?? 0),
+      formatOvertime(st?.overtimeHours ?? 0),
     ]);
   }
 
@@ -166,16 +170,13 @@ export function downloadPrintableScheduleHtml(
           return `<td style="text-align:center;font-family:monospace;font-size:8.5px;padding:3px 1px;line-height:1.1;${style}">${escapeHtml(info.short)}${areaHtml}</td>`;
         })
         .join('');
-      const diff = st?.diffFromAverage ?? 0;
       const ot = st?.overtimeHours ?? 0;
       return `<tr>
         <td style="text-align:left;padding:4px 6px;font-weight:600;white-space:nowrap;">${escapeHtml(m.name)}</td>
         ${dayTds}
-        <td style="text-align:center;font-family:monospace;font-size:8.5px;">${st?.totalNightShifts ?? 0}</td>
-        <td style="text-align:center;font-family:monospace;font-size:8.5px;">${st?.weekendHolidayNightShifts ?? 0}</td>
-        <td style="text-align:right;font-family:monospace;font-size:8.5px;font-weight:700;padding:4px;">${st?.totalHours ?? 0}</td>
-        <td style="text-align:right;font-family:monospace;font-size:8px;padding:4px;">${diff > 0 ? `+${diff}` : diff}</td>
-        <td style="text-align:right;font-family:monospace;font-size:8.5px;font-weight:700;padding:4px;">${ot > 0 ? `+${ot}s` : `${ot}s`}</td>
+        <td class="hours">${formatHours(st?.requiredHours ?? 0)}</td>
+        <td class="hours">${formatHours(st?.workedHours ?? 0)}</td>
+        <td class="hours" style="font-weight:700;${overtimeInline(ot)}">${formatOvertime(ot)}</td>
       </tr>`;
     })
     .join('');
@@ -195,7 +196,7 @@ export function downloadPrintableScheduleHtml(
       return `<tr style="background:#f8fafc;">
         <td style="text-align:left;padding:3px 6px;font-weight:600;font-size:8px;">${escapeHtml(s.name)} (${escapeHtml(s.code)})</td>
         ${tds}
-        <td colspan="5"></td>
+        <td colspan="3"></td>
       </tr>`;
     })
     .join('');
@@ -217,6 +218,9 @@ export function downloadPrintableScheduleHtml(
     .legend { font-size: 9.5px; color: #334155; margin: 8px 0 10px 0; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #cbd5e1; }
+    /* Zorunlu · Çalışılan · Fazla Mesai: readable, one line, never shrunk */
+    .hours { font-family: monospace; font-size: 10.5px; text-align: center; white-space: nowrap; min-width: 13mm; width: 13mm; padding: 3px 4px; }
+    th.hours { font-family: system-ui, sans-serif; font-weight: 700; font-size: 10px; }
     @media print {
       body { margin: 0; }
       .toolbar { display: none; }
@@ -236,11 +240,9 @@ export function downloadPrintableScheduleHtml(
       <tr style="background:#f8fafc;">
         <th style="text-align:left;padding:4px 6px;font-size:9px;min-width:125px;">Ad Soyad</th>
         ${headCols}
-        <th style="padding:3px 4px;font-size:8.5px;">Nöb.</th>
-        <th style="padding:3px 4px;font-size:8.5px;">HS</th>
-        <th style="padding:3px 4px;font-size:8.5px;">Saat</th>
-        <th style="padding:3px 4px;font-size:8.5px;">Fark</th>
-        <th style="padding:3px 4px;font-size:8.5px;">Mesai</th>
+        <th class="hours">Zorunlu</th>
+        <th class="hours">Çalışılan</th>
+        <th class="hours">Fazla Mesai</th>
       </tr>
     </thead>
     <tbody>${bodyRows}</tbody>

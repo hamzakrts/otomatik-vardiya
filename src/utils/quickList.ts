@@ -1860,7 +1860,7 @@ export function formatSigned(v: number): string {
 }
 
 export function summaryHead(r: QuickListResult): string[] {
-  return [...r.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu', 'Çalışılan saat', 'Zorunlu saat', 'Fazla çalışma'];
+  return [...r.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu', 'Zorunlu', 'Çalışılan', 'Fazla Mesai'];
 }
 
 export function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
@@ -1872,8 +1872,8 @@ export function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] 
     String(s.leaveDays),
     String(s.reportDays),
     String(s.weekendDuties),
-    String(s.workedHours),
     String(s.requiredHours),
+    String(s.workedHours),
     formatSigned(s.overtime),
   ];
 }

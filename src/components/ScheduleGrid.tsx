@@ -23,6 +23,7 @@ import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, h
 import { codeColor } from '../utils/quickList';
 import { teamQuickShifts } from '../utils/scheduler';
 import { GridEditToolbar, GridStamp, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
+import { HoursSummaryCells, HoursSummaryHead, SummaryDetailToggle, useSummaryDetails } from './HoursSummary';
 
 interface ScheduleGridProps {
   team: Team;
@@ -177,6 +178,17 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
     }, 30);
   };
   const quickShifts = useMemo(() => teamQuickShifts(team.rules.shifts), [team.rules.shifts]);
+  // Counts beside the hours only with "Ayrıntılı özet" (same switch as Hızlı Liste).
+  const [showDetails, setShowDetails] = useSummaryDetails();
+  const detailHead = [...team.rules.shifts.map((sh) => sh.name), 'Nöbet', 'H.sonu', 'İzin', 'Rapor', 'Boş'];
+  const detailValues = (st?: MemberStats) => [
+    ...team.rules.shifts.map((sh) => st?.countsByShift[sh.id] ?? 0),
+    st?.totalNightShifts ?? 0,
+    st?.weekendHolidayNightShifts ?? 0,
+    st?.annualLeaveDays ?? 0,
+    st?.reportDays ?? 0,
+    st?.blankOffDays ?? 0,
+  ];
 
   const requestCounts = useMemo(() => {
     let pending = 0;
@@ -480,7 +492,12 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
       {/* Mobile horizontal scroll hint */}
       <div className="md:hidden text-[11px] text-slate-500 bg-slate-100/80 border border-slate-200/80 rounded-md px-3 py-1.5 no-print">
-        Günleri görmek ve en sağdaki <strong>Toplam Saat / Mesai</strong> sütunlarına ulaşmak için tabloyu sağa kaydırın →
+        Günleri görmek ve en sağdaki <strong>Zorunlu / Çalışılan / Fazla Mesai</strong> sütunlarına ulaşmak için tabloyu sağa kaydırın →
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 no-print">
+        <SummaryDetailToggle on={showDetails} onChange={setShowDetails} testId="team-summary-details" />
+        <span>Sağdaki sütunlar Hızlı Liste ile aynı: Zorunlu (izin ve rapor düşülür) · Çalışılan · Fazla Mesai (Çalışılan − Zorunlu).</span>
       </div>
 
       {/* Main Matrix Table — NAMES ONLY, NO PROFESSION */}
@@ -559,24 +576,13 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                   </th>
                 ))}
 
-                <th className="md:sticky md:right-[172px] md:z-20 bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-300 text-center w-[40px] whitespace-nowrap">
-                  Nöb.
-                </th>
-                <th className="md:sticky md:right-[132px] md:z-20 bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-200 text-center w-[40px] whitespace-nowrap">
-                  HS
-                </th>
-                <th className="md:sticky md:right-[86px] md:z-20 bg-slate-50 px-1.5 py-2 font-semibold text-slate-700 border-l border-slate-200 text-right w-[46px] whitespace-nowrap">
-                  Saat
-                </th>
-                <th className="md:sticky md:right-[46px] md:z-20 bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-200 text-right w-[40px] whitespace-nowrap">
-                  Fark
-                </th>
-                <th
-                  title={`Fazla Mesai = Toplam Saat − Zorunlu Aylık Saat (${summary.mandatoryMonthlyHours}s)`}
-                  className="md:sticky md:right-0 md:z-20 bg-slate-50 px-1.5 py-2 font-semibold text-teal-800 border-l border-slate-200 text-right w-[46px] whitespace-nowrap"
-                >
-                  Mesai
-                </th>
+                {showDetails &&
+                  detailHead.map((h) => (
+                    <th key={h} className="bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-200 text-center whitespace-nowrap">
+                      {h}
+                    </th>
+                  ))}
+                <HoursSummaryHead sticky />
               </tr>
             </thead>
 
@@ -584,7 +590,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
               {activeMembers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={calendarDays.length + 6}
+                    colSpan={calendarDays.length + 4 + (showDetails ? detailHead.length : 0)}
                     className="py-12 text-center text-sm text-slate-500"
                   >
                     Ekipte eşleşen çalışan bulunamadı.
@@ -677,44 +683,19 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                         );
                       })}
 
-                      <td className="md:sticky md:right-[172px] md:z-10 bg-white group-hover:bg-slate-50 px-1.5 text-center font-mono tabular-nums text-slate-700 border-l border-slate-300">
-                        {st?.totalNightShifts ?? 0}
-                      </td>
-                      <td className="md:sticky md:right-[132px] md:z-10 bg-white group-hover:bg-slate-50 px-1.5 text-center font-mono tabular-nums text-slate-600 border-l border-slate-200">
-                        {st?.weekendHolidayNightShifts ?? 0}
-                      </td>
-                      <td
-                        className={`md:sticky md:right-[86px] md:z-10 px-1.5 text-right font-mono font-semibold tabular-nums border-l border-slate-200 ${
-                          isOutlier
-                            ? 'bg-rose-50 text-rose-800'
-                            : 'bg-white group-hover:bg-slate-50 text-slate-900'
-                        }`}
-                      >
-                        {st?.totalHours ?? 0}
-                      </td>
-                      <td
-                        className={`md:sticky md:right-[46px] md:z-10 px-1.5 text-right font-mono tabular-nums border-l border-slate-200 text-[11px] ${
-                          st && st.blankOffDays > 0
-                            ? 'bg-rose-50/40 text-rose-700'
-                            : Math.abs(diff) > hourGapLimit(team.rules) / 2
-                            ? 'bg-amber-50/60 text-amber-800 font-medium'
-                            : 'bg-white group-hover:bg-slate-50 text-slate-500'
-                        }`}
-                      >
-                        {diff > 0 ? `+${diff}` : diff}
-                      </td>
-                      <td
-                        title={`${member.name}: ${st?.totalHours ?? 0}s − ${summary.mandatoryMonthlyHours}s = ${overtime > 0 ? `+${overtime}` : overtime}s`}
-                        className={`md:sticky md:right-0 md:z-10 px-1.5 text-right font-mono font-semibold tabular-nums border-l border-slate-200 text-[11px] ${
-                          overtime > 0
-                            ? 'bg-teal-50/80 text-teal-900'
-                            : overtime < 0
-                            ? 'bg-rose-50/60 text-rose-700'
-                            : 'bg-white group-hover:bg-slate-50 text-slate-500'
-                        }`}
-                      >
-                        {overtime > 0 ? `+${overtime}s` : `${overtime}s`}
-                      </td>
+                      {showDetails &&
+                        detailValues(st).map((v, i) => (
+                          <td key={i} className="px-1.5 text-center font-mono tabular-nums text-slate-700 border-l border-slate-200 bg-slate-50/60">
+                            {v}
+                          </td>
+                        ))}
+                      <HoursSummaryCells
+                        name={member.name}
+                        required={st?.requiredHours ?? 0}
+                        worked={st?.workedHours ?? 0}
+                        overtime={st?.overtimeHours ?? 0}
+                        sticky
+                      />
                     </tr>
                   );
                 })
@@ -754,7 +735,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                       </td>
                     );
                   })}
-                  <td colSpan={5} className="md:sticky md:right-0 md:z-10 bg-slate-50 border-l border-slate-300" />
+                  <td colSpan={3 + (showDetails ? detailHead.length : 0)} className="bg-slate-50 border-l border-slate-300" />
                 </tr>
               ))}
             </tfoot>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { CalendarDay, FairnessSummary, MemberStats, MonthSchedule, Team } from '../types';
 import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, hourGapText } from '../utils/shifts';
+import { HOURS_HEAD, formatHours, formatOvertime, overtimeTitle, overtimeTone } from './HoursSummary';
 
 interface PrintPreviewModalProps {
   team: Team;
@@ -167,17 +168,16 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                         )}
                       </th>
                     ))}
-                    <th className="border border-slate-300 px-1.5 py-1 text-center">Nöb.</th>
-                    <th className="border border-slate-300 px-1.5 py-1 text-center">HS</th>
-                    <th className="border border-slate-300 px-1.5 py-1 text-right">Saat</th>
-                    <th className="border border-slate-300 px-1.5 py-1 text-right">Fark</th>
-                    <th className="border border-slate-300 px-1.5 py-1 text-right">Mesai</th>
+                    {HOURS_HEAD.map((h) => (
+                      <th key={h} className="print-hours border border-slate-300 px-1.5 py-1 text-center text-[11px] font-semibold whitespace-nowrap min-w-[3.4rem]">
+                        {h}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {activeMembers.map((m) => {
                     const st = statsMap.get(m.id);
-                    const diff = st?.diffFromAverage ?? 0;
                     const ot = st?.overtimeHours ?? 0;
                     return (
                       <tr key={m.id}>
@@ -215,20 +215,17 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                             </td>
                           );
                         })}
-                        <td className="border border-slate-300 text-center font-mono tabular-nums px-1">
-                          {st?.totalNightShifts ?? 0}
+                        <td className="print-hours border border-slate-300 text-center font-mono tabular-nums px-1.5 text-[11px] whitespace-nowrap">
+                          {formatHours(st?.requiredHours ?? 0)}
                         </td>
-                        <td className="border border-slate-300 text-center font-mono tabular-nums px-1">
-                          {st?.weekendHolidayNightShifts ?? 0}
+                        <td className="print-hours border border-slate-300 text-center font-mono tabular-nums px-1.5 text-[11px] whitespace-nowrap">
+                          {formatHours(st?.workedHours ?? 0)}
                         </td>
-                        <td className="border border-slate-300 text-right font-mono font-semibold tabular-nums px-1.5">
-                          {st?.totalHours ?? 0}
-                        </td>
-                        <td className="border border-slate-300 text-right font-mono tabular-nums px-1.5">
-                          {diff > 0 ? `+${diff}` : diff}
-                        </td>
-                        <td className="border border-slate-300 text-right font-mono font-semibold tabular-nums px-1.5">
-                          {ot > 0 ? `+${ot}s` : `${ot}s`}
+                        <td
+                          className={`print-hours border border-slate-300 text-center font-mono font-semibold tabular-nums px-1.5 text-[11px] whitespace-nowrap ${overtimeTone(ot)}`}
+                          title={overtimeTitle(m.name, st?.workedHours ?? 0, st?.requiredHours ?? 0, ot)}
+                        >
+                          {formatOvertime(ot)}
                         </td>
                       </tr>
                     );
@@ -260,7 +257,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
                           </td>
                         );
                       })}
-                      <td colSpan={5} className="border border-slate-300" />
+                      <td colSpan={3} className="border border-slate-300" />
                     </tr>
                   ))}
                 </tfoot>

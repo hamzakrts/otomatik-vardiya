@@ -66,6 +66,7 @@ import {
   weekdayShort,
 } from '../utils/quickList';
 import { GridEditToolbar, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
+import { HoursSummaryCells, HoursSummaryHead, SummaryDetailToggle, useSummaryDetails } from './HoursSummary';
 import {
   formatPeriodRange,
   isSchedulePeriod,
@@ -393,6 +394,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   /* ---------------- matrix editing: the shared stamps / selection / row copy / undo ---------------- */
 
+  const [showDetails, setShowDetails] = useSummaryDetails();
   type Stamp = QuickCode | 'CLEAR';
   type Snap = { manual: QuickManualMap; result: QuickListResult | null };
   const draftRef = useRef(draft);
@@ -555,8 +557,10 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const editingCell = editing ? draft.manual[editing.name]?.[editing.date] : undefined;
   const editingDay = editing ? dayInfo(editing.date) : null;
-  const summaryCols = result
-    ? [...result.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu', 'Çalışılan', 'Zorunlu', 'Fazla çalışma']
+  // Beside each person: Zorunlu · Çalışılan · Fazla Mesai (same component as the team
+  // schedule); the counts only with "Ayrıntılı özet".
+  const summaryCols = result && showDetails
+    ? [...result.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu']
     : [];
 
   return (
@@ -1059,6 +1063,13 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
             ].map((o) => ({ ...o, ...(o.st === 'CLEAR' ? {} : codeColor(draft.shifts, o.st)) }))}
           />
 
+          {result && (
+            <div className="px-3 sm:px-6 py-1.5 flex items-center gap-2 text-[11px] text-slate-500 border-b border-slate-100">
+              <SummaryDetailToggle on={showDetails} onChange={setShowDetails} testId="quick-summary-details" />
+              <span>Sağdaki sütunlar: Zorunlu · Çalışılan · Fazla Mesai (Çalışılan − Zorunlu).</span>
+            </div>
+          )}
+
           {/* Scrolls both ways; names and dates stay pinned. */}
           <div
             className="max-h-[65vh] overflow-auto overscroll-contain"
@@ -1090,6 +1101,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                       {h}
                     </th>
                   ))}
+                  {result && <HoursSummaryHead sticky className="sticky top-0 z-30" />}
                 </tr>
               </thead>
               <tbody>
@@ -1133,28 +1145,21 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                       })}
                       {s && result && (
                         <>
-                          {[
-                            ...result.settings.shifts.map((sh) => s.counts[sh.id] ?? 0),
-                            s.duty ?? 0,
-                            s.mesai ?? 0,
-                            s.alternate ?? 0,
-                            s.leaveDays,
-                            s.reportDays,
-                            s.weekendDuties,
-                            s.workedHours,
-                            s.requiredHours,
-                          ].map((v, i) => (
-                            <td key={i} className="px-2 py-1 text-center font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50/60">
-                              {v}
-                            </td>
-                          ))}
-                          <td
-                            className={`px-2 py-1 text-center font-mono tabular-nums font-semibold border-b border-l border-slate-100 ${
-                              s.overtime > 0 ? 'text-amber-800 bg-amber-50' : s.overtime < 0 ? 'text-rose-700 bg-rose-50' : 'text-emerald-700 bg-emerald-50'
-                            }`}
-                          >
-                            {formatSigned(s.overtime)}
-                          </td>
+                          {showDetails &&
+                            [
+                              ...result.settings.shifts.map((sh) => s.counts[sh.id] ?? 0),
+                              s.duty ?? 0,
+                              s.mesai ?? 0,
+                              s.alternate ?? 0,
+                              s.leaveDays,
+                              s.reportDays,
+                              s.weekendDuties,
+                            ].map((v, i) => (
+                              <td key={i} className="px-2 py-1 text-center font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50/60">
+                                {v}
+                              </td>
+                            ))}
+                          <HoursSummaryCells name={name} required={s.requiredHours} worked={s.workedHours} overtime={s.overtime} sticky />
                         </>
                       )}
                     </tr>
@@ -1171,7 +1176,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
             </p>
             <p>
               Zorunlu saat: hafta içi günler × {QUICK_DAILY_HOURS} saat (resmî tatiller düşülür, arifeler yarım gün; izin, rapor ve not
-              günleri borçtan düşülür). Fazla çalışma = çalışılan − zorunlu.
+              günleri borçtan düşülür). Fazla Mesai = Çalışılan − Zorunlu.
             </p>
           </div>
 

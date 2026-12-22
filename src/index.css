@@ -81,4 +81,14 @@ body {
     padding: 2px !important;
     position: static !important;
   }
+
+  /* Zorunlu · Çalışılan · Fazla Mesai: never shrunk, always one line */
+  .print-matrix-table .print-hours {
+    font-size: 10px !important;
+    min-width: 13mm !important;
+    width: 13mm !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+    padding: 2px 3px !important;
+  }
 }

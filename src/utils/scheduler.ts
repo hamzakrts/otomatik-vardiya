@@ -16,6 +16,7 @@ import {
 import {
   addDaysToDateStr,
   computeMonthlyWorkHours,
+  dayOwedHours,
   getWeekdayIndexFromDateStr,
   isTrackedSpecialDate,
 } from './calendar';
@@ -304,9 +305,12 @@ export function computeScheduleStats(
     let annualLeaveHours = 0;
     let reportDays = 0;
     let reportHours = 0;
+    let requiredHours = 0;
 
     for (const day of calendarDays) {
       const code = row[day.day]?.code ?? '';
+      // Hızlı Liste rule: izin and rapor days owe nothing; worked = shift hours only.
+      if (code !== 'Yİ' && code !== 'R') requiredHours += dayOwedHours(day);
       if (code === 'R') {
         reportDays += 1;
         reportHours += rules.annualLeaveHoursPerDay;
@@ -354,6 +358,7 @@ export function computeScheduleStats(
       reportHours,
       totalHours,
       diffFromAverage: 0,
+      requiredHours: Math.round(requiredHours * 10) / 10,
       overtimeHours: 0,
       areaCounts: hasMultipleAreas ? areaCounts : undefined,
     };
@@ -373,9 +378,9 @@ export function computeScheduleStats(
   const hoursArr = comparisonPool.map((s) => s.totalHours);
   const minHours = hoursArr.length ? Math.min(...hoursArr) : 0;
   const maxHours = hoursArr.length ? Math.max(...hoursArr) : 0;
-  // The gap is measured on overtime (hours − owed), not on total hours: Yİ and R count
-  // as worked hours here, so someone on leave or rapor is not marked as "low".
-  const otArr = comparisonPool.map((s) => s.totalHours - mandatoryMonthlyHours);
+  // The gap is measured on overtime (worked − owed after izin / rapor, as in Hızlı
+  // Liste), not on total hours, so someone on leave or rapor is not marked as "low".
+  const otArr = comparisonPool.map((s) => s.workedHours - s.requiredHours);
   const spreadHours = otArr.length ? Math.round((Math.max(...otArr) - Math.min(...otArr)) * 10) / 10 : 0;
   const averageHours = hoursArr.length
     ? Math.round((hoursArr.reduce((acc, v) => acc + v, 0) / hoursArr.length) * 10) / 10
@@ -383,7 +388,7 @@ export function computeScheduleStats(
 
   for (const s of memberStats) {
     s.diffFromAverage = Math.round((s.totalHours - averageHours) * 10) / 10;
-    s.overtimeHours = Math.round((s.totalHours - mandatoryMonthlyHours) * 10) / 10;
+    s.overtimeHours = Math.round((s.workedHours - s.requiredHours) * 10) / 10;
   }
 
   const nightPool = comparisonPool.filter((s) => !s.exemptFromNight);
@@ -610,12 +615,7 @@ export function generateFairSchedule(
 
   // Owed hours exactly as the team's tally counts them (computeMonthlyWorkHours; Yİ and R
   // count as worked hours), so the engine evens out the same "Mesai" the grid shows.
-  const dayOwed = (day: CalendarDay): number => {
-    if (day.isWeekend) return 0;
-    const baseHours = day.isHalfDay ? 5 : QUICK_DAILY_HOURS;
-    if (day.isAdminLeave) return Math.max(0, baseHours - Math.max(0, day.adminLeaveHours ?? QUICK_DAILY_HOURS));
-    return day.isHoliday ? 0 : baseHours;
-  };
+  const dayOwed = dayOwedHours;
   const engineDays: QuickDayInfo[] = calendarDays.map((day) => ({
     dateStr: day.dateStr,
     weekday: day.weekdayIndex,
@@ -624,11 +624,13 @@ export function generateFairSchedule(
     requiredHours: dayOwed(day),
   }));
   const owedTotal = calendarDays.reduce((a, d) => a + dayOwed(d), 0);
+  // Same as the tally (computeScheduleStats) and Hızlı Liste: an izin / rapor day takes
+  // off that day's owed hours.
   const engineRequired = activeMembers.map((m) => {
     let leave = 0;
     for (const day of calendarDays) {
       const c = cells[m.id][day.day];
-      if (c.locked && (c.code === 'Yİ' || c.code === 'R')) leave += rules.annualLeaveHoursPerDay;
+      if (c.locked && (c.code === 'Yİ' || c.code === 'R')) leave += dayOwed(day);
     }
     return owedTotal - leave;
   });
