@@ -1412,6 +1412,15 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                   {typeof result.balance.overtimeSpread === 'number' && (
                     <>
                       {' · '}fazla mesai <b data-testid="quick-ot-spread">{String(result.balance.overtimeSpread).replace('.', ',')} sa</b>
+                      {typeof result.balance.overtimeRung === 'number' && (
+                        <span data-testid="quick-ot-rung">
+                          {' '}(basamak {result.balance.overtimeRung} sa
+                          {result.balance.overtimeLimit ? ` / sınır ${result.balance.overtimeLimit} sa` : ' / otomatik'})
+                        </span>
+                      )}
+                      {(result.balance.belowOwed ?? 0) > 0 && (
+                        <> · zorunlu saatin altında <b className="text-amber-800">{result.balance.belowOwed} kişi</b></>
+                      )}
                     </>
                   )}
                   {result.balance.offViolations > 0 && <> · boş gün sınırı aşımı <b className="text-amber-800">{result.balance.offViolations}</b></>}

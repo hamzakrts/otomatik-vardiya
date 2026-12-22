@@ -367,16 +367,19 @@ export function computeScheduleStats(
   const comparisonPool = fullPool.length >= 2 ? fullPool : memberStats;
   const hasBlankOffMembers = memberStats.some((s) => s.blankOffDays > 0);
 
+  const { workDays, mandatoryHours: mandatoryMonthlyHours } =
+    computeMonthlyWorkHours(calendarDays);
+
   const hoursArr = comparisonPool.map((s) => s.totalHours);
   const minHours = hoursArr.length ? Math.min(...hoursArr) : 0;
   const maxHours = hoursArr.length ? Math.max(...hoursArr) : 0;
-  const spreadHours = Math.round((maxHours - minHours) * 10) / 10;
+  // The gap is measured on overtime (hours − owed), not on total hours: Yİ and R count
+  // as worked hours here, so someone on leave or rapor is not marked as "low".
+  const otArr = comparisonPool.map((s) => s.totalHours - mandatoryMonthlyHours);
+  const spreadHours = otArr.length ? Math.round((Math.max(...otArr) - Math.min(...otArr)) * 10) / 10 : 0;
   const averageHours = hoursArr.length
     ? Math.round((hoursArr.reduce((acc, v) => acc + v, 0) / hoursArr.length) * 10) / 10
     : 0;
-
-  const { workDays, mandatoryHours: mandatoryMonthlyHours } =
-    computeMonthlyWorkHours(calendarDays);
 
   for (const s of memberStats) {
     s.diffFromAverage = Math.round((s.totalHours - averageHours) * 10) / 10;

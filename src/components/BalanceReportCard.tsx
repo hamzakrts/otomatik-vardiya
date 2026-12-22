@@ -33,6 +33,8 @@ export const BalanceReportCard: React.FC<BalanceReportCardProps> = ({ report }) 
             <span className="text-xs text-slate-700" data-testid="team-balance-spread">
               Fark: nöbet {report.balance.dutySpread} · mesai {report.balance.mesaiSpread} · günaşırı {report.balance.alternateSpread}
               {typeof report.balance.overtimeSpread === 'number' ? ` · fazla mesai ${String(report.balance.overtimeSpread).replace('.', ',')} sa` : ''}
+              {typeof report.balance.overtimeRung === 'number' ? ` (basamak ${report.balance.overtimeRung} sa${report.balance.overtimeLimit ? ` / sınır ${report.balance.overtimeLimit} sa` : ' / otomatik'})` : ''}
+              {(report.balance.belowOwed ?? 0) > 0 ? ` · zorunlu saatin altında ${report.balance.belowOwed} kişi` : ''}
               {report.balance.offViolations > 0 ? ` · boş gün sınırı aşımı ${report.balance.offViolations}` : ''}
               <span className="text-slate-500"> (zorunlu saate göre)</span>
             </span>

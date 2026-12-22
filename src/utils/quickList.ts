@@ -123,6 +123,12 @@ export interface QuickBalance {
   offViolations: number;
   /** Largest minus smallest overtime (worked − owed hours) */
   overtimeSpread?: number;
+  /** Ladder rung (0, 8, 16, … limit) the gap sits on */
+  overtimeRung?: number;
+  /** The limit the user entered (absent = automatic) */
+  overtimeLimit?: number;
+  /** People below their owed hours */
+  belowOwed?: number;
 }
 
 export interface QuickListResult {
@@ -323,6 +329,27 @@ export interface HoursContext {
   hours: Record<string, number>;
   /** Why the gap could not close, found by the engine */
   reason?: string;
+  /** Why someone stays below their owed hours, found by the engine */
+  floorReason?: string;
+}
+
+/** Overtime gap ladder: 0, 8, 16, … and finally the limit itself. */
+export const LADDER_STEP = 8;
+/** Index of the lowest ladder rung that holds this gap (past the limit it keeps counting in 8 h steps). */
+export function ladderIndex(spread: number, limit: number): number {
+  const s = Math.max(0, spread - 1e-9);
+  if (!Number.isFinite(limit)) return Math.ceil(s / LADDER_STEP);
+  const below = Math.ceil(limit / LADDER_STEP - 1e-9); // rungs 0 … under the limit
+  if (s <= limit) return Math.min(Math.ceil(s / LADDER_STEP), below);
+  return below + Math.ceil((s - limit) / LADDER_STEP);
+}
+/** Hours of the ladder rung that holds this gap. */
+export function ladderRung(spread: number, limit: number): number {
+  const i = ladderIndex(spread, limit);
+  if (!Number.isFinite(limit)) return i * LADDER_STEP;
+  const below = Math.ceil(limit / LADDER_STEP - 1e-9);
+  if (i < below) return i * LADDER_STEP;
+  return limit + (i - below) * LADDER_STEP;
 }
 
 /** The overtime gap the engine aims for: the setting, or one longest shift when automatic. */
@@ -441,8 +468,15 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
     return `en çok ${label(hi)}, en az ${label(lo)}`;
   };
   const name = (p: number) => settings.names[p];
+  // When counts drift apart because hours were evened out (a nöbet is longer than a
+  // gündüz), say so: that is the 8 h ladder at work, not a failure.
+  const otNow = ctx && mix.overtime && idx.length > 1 ? spreadOf(idx.map((p) => mix.overtime![p])) : Infinity;
+  const ladderNote =
+    searched && otNow <= LADDER_STEP + 1e-9
+      ? ` Fazla mesai farkı ${Math.round(otNow * 10) / 10} sa basamağında tutuldu; vardiya saatleri farklı olduğundan saatler eşitlenince sayılar 1'den fazla ayrışabilir.`
+      : '';
   if (idx.length > 1 && spreadOf(dutyDev) > 1.5) {
-    warnings.push(`Nöbet sayıları zorunlu saate göre en fazla 1 farkla dağıtılamadı: ${extremes(dutyDev, (p) => `${name(p)} (${mix.duty[p]})`)}.`);
+    warnings.push(`Nöbet sayıları zorunlu saate göre en fazla 1 farkla dağıtılamadı: ${extremes(dutyDev, (p) => `${name(p)} (${mix.duty[p]})`)}.${ladderNote}`);
   }
   if (idx.length > 1 && spreadOf(alt) > 1) {
     warnings.push(
@@ -450,7 +484,7 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
     );
   }
   if (idx.length > 1 && spreadOf(mesaiDev) > 1.5) {
-    warnings.push(`Mesai sayıları zorunlu saate göre en fazla 1 farkla dağıtılamadı: ${extremes(mesaiDev, (p) => `${name(p)} (${mix.mesai[p]})`)}.`);
+    warnings.push(`Mesai sayıları zorunlu saate göre en fazla 1 farkla dağıtılamadı: ${extremes(mesaiDev, (p) => `${name(p)} (${mix.mesai[p]})`)}.${ladderNote}`);
   }
   idx.forEach((p) => {
     const dd = mix.duty[p] - mix.dutyTarget[p];
@@ -462,11 +496,33 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
   });
   // Overtime (worked − owed): one line with the reason when the gap stays above one shift.
   let overtimeSpread = 0;
+  let overtimeRung: number | undefined;
+  let belowOwed = 0;
+  if (ctx && mix.overtime && mix.worked) {
+    // Hard floor: nobody below their owed hours.
+    const under = idx.filter((p) => mix.overtime![p] < -1e-9);
+    belowOwed = under.length;
+    if (under.length) {
+      const worst = under.reduce((a, p) => (mix.overtime![p] < mix.overtime![a] ? p : a), under[0]);
+      const tw = idx.reduce((a, p) => a + mix.worked![p], 0);
+      const tr = idx.reduce((a, p) => a + ctx.required[p], 0);
+      const r1 = (v: number) => Math.round(v * 10) / 10;
+      const reason = !searched
+        ? 'elle yapılan değişikliklerden sonra; “Yeniden oluştur” tabanı yeniden dener'
+        : tw < tr - 1e-9
+        ? `günlük kişi sayılarıyla toplam ${r1(tw)} sa vardiya var, toplam zorunlu saat ${r1(tr)} sa; kişi sayıları artmadan herkes zorunlu saatini dolduramaz`
+        : ctx.floorReason ?? 'kurallar nedeniyle başka birinden vardiya alınamıyor';
+      warnings.push(
+        `Zorunlu saat tabanı tutmadı: ${under.length} kişi zorunlu saatin altında (en çok ${name(worst)}, ${r1(mix.overtime[worst])} sa). Neden: ${reason}.`
+      );
+    }
+  }
   if (ctx && mix.overtime && idx.length > 1) {
     const ot = idx.map((p) => mix.overtime![p]);
     overtimeSpread = Math.round(spreadOf(ot) * 10) / 10;
     const byId = new Map(settings.shifts.map((x) => [x.id, x]));
     const gap = overtimeGapTarget(settings, ctx.hours);
+    overtimeRung = ladderRung(overtimeSpread, gap.set ? gap.target : Infinity);
     const tol = gap.target;
     if (overtimeSpread > tol + 1e-9) {
       const hi = idx[ot.indexOf(Math.max(...ot))];
@@ -502,6 +558,9 @@ export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dat
       alternateSpread: spreadOf(alt),
       offViolations: offWarn.length,
       overtimeSpread,
+      overtimeRung,
+      overtimeLimit: ctx ? (overtimeGapTarget(settings, ctx.hours).set ? settings.maxOvertimeGap ?? undefined : undefined) : undefined,
+      belowOwed,
     } as QuickBalance,
   };
 }
@@ -1041,13 +1100,14 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const shares = hourShares(required, worked.reduce((a, b) => a + b, 0), active);
   const gapGoal = overtimeGapTarget(settings, hours);
   const otTol = gapGoal.target;
+  const ladderLimit = gapGoal.set ? gapGoal.target : Infinity;
   const objective = () => {
     if (active.length === 0) return 0;
     const tD = totalDuty();
     const tM = totalMesai();
     let dMin = Infinity, dMax = -Infinity, mMin = Infinity, mMax = -Infinity, aMin = Infinity, aMax = -Infinity;
     let rMin = Infinity, rMax = -Infinity, wkDev = 0, sumAlt = 0, sumClose = 0, sumOff = 0, otSum = 0;
-    let sqD = 0, sqM = 0;
+    let sqD = 0, sqM = 0, under = 0;
     for (const p of active) {
       const x = st[p];
       const dd = x.duty - tD * shares[p];
@@ -1074,12 +1134,17 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     let otMax = -Infinity;
     for (const p of active) {
       const o = worked[p] - required[p];
-      // within half a shift of the mean is already even: leave room for nöbet / mesai ±1
-      otDev += Math.max(0, Math.abs(o - otMean) - otTol / 2);
+      // within half a rung of the mean is already even: leave room for nöbet / mesai ±1
+      otDev += Math.max(0, Math.abs(o - otMean) - LADDER_STEP / 2);
       otMin = Math.min(otMin, o);
       otMax = Math.max(otMax, o);
+      if (o < 0) under -= o;
     }
-    const otGap = Math.max(0, otMax - otMin - otTol);
+    // 8 h ladder: each rung up costs about one nöbet / mesai step.
+    const otSpread = otMax - otMin;
+    // Same ladder whatever the limit, so a higher limit never ends on a higher rung;
+    // getting back under the limit is the repair pass's job (step 6).
+    const rung = ladderIndex(otSpread, Infinity);
     const ex = (v: number) => Math.max(0, v - 1 - 1e-9);
     return (
       4000 * ex(wkDev) +
@@ -1091,7 +1156,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       60 * sumAlt + 8 * sumClose +
       (Number.isFinite(limitOff) ? 1500 * sumOff : 0) +
       40 * otDev +
-      (gapGoal.set ? 300 : 150) * otGap
+      800 * rung +
+      // hard floor: nobody below their owed hours
+      1500 * under
     );
   };
 
@@ -1328,7 +1395,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     }
     const altSpread = active.length ? aMax - aMin : 0;
     const atMax = active.filter((p) => st[p].alt === aMax).length;
-    return { altSpread, atMax, dSpread: dMax - dMin, mSpread: mMax - mMin, off, wk, sumAlt: active.reduce((a, p) => a + st[p].alt, 0) };
+    const under = active.reduce((a, p) => a + Math.max(0, required[p] - worked[p]), 0);
+    return { altSpread, atMax, dSpread: dMax - dMin, mSpread: mMax - mMin, off, wk, under, sumAlt: active.reduce((a, p) => a + st[p].alt, 0) };
   };
   const repairMove = (apply: () => boolean, revert: () => void, who: number[]): boolean => {
     const before = metrics();
@@ -1343,7 +1411,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       after.wk <= Math.max(before.wk, 1) + 1e-9 &&
       after.dSpread <= Math.max(before.dSpread, 1) + 1e-9 &&
       after.mSpread <= Math.max(before.mSpread, 1) + 1e-9 &&
-      after.off <= before.off;
+      after.off <= before.off &&
+      after.under <= before.under + 1e-9;
     if (lower && keeps) {
       best = objective();
       return true;
@@ -1455,9 +1524,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     for (const p of active) { const o = otOf(p); lo = Math.min(lo, o); hi = Math.max(hi, o); }
     const mean = active.reduce((a, p) => a + otOf(p), 0) / Math.max(1, active.length);
     for (const p of active) dev += Math.abs(otOf(p) - mean);
-    return { spread: active.length ? hi - lo : 0, dev };
+    const spread = active.length ? hi - lo : 0;
+    return { spread, dev, rung: ladderIndex(spread, ladderLimit), under: active.reduce((a, p) => a + Math.max(0, -otOf(p)), 0) };
   };
-  const slack = gapGoal.set ? 2 : 1;
   const otMove = (apply: () => boolean, revert: () => void, who: number[]): boolean => {
     const before = metrics();
     const ob = otStats();
@@ -1466,8 +1535,17 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     who.forEach(personStats);
     const after = metrics();
     const oa = otStats();
-    const lower = oa.spread < ob.spread - 1e-9 || (Math.abs(oa.spread - ob.spread) < 1e-9 && oa.dev < ob.dev - 1e-9);
+    // Floor first, then the ladder rung, then how evenly people sit inside it.
+    const lower =
+      oa.under < ob.under - 1e-9 ||
+      (Math.abs(oa.under - ob.under) < 1e-9 &&
+        (oa.rung < ob.rung || (oa.rung === ob.rung && (oa.spread < ob.spread - 1e-9 || (Math.abs(oa.spread - ob.spread) < 1e-9 && oa.dev < ob.dev - 1e-9)))));
+    // Past the limit nöbet / mesai may move by 2 to get back under it; inside it they stay within 1.
+    // Past the limit nöbet / mesai may move by 2 to get back under it; inside it they stay within 1.
+    const slack = ob.spread > ladderLimit + 1e-9 ? 2 : 1;
     const keeps =
+      oa.under <= ob.under + 1e-9 &&
+      oa.rung <= ob.rung &&
       after.wk <= Math.max(before.wk, 1) + 1e-9 &&
       after.altSpread <= Math.max(before.altSpread, 1) &&
       after.dSpread <= Math.max(before.dSpread, slack) + 1e-9 &&
@@ -1500,7 +1578,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     };
   };
   const otEnd = Date.now() + 1500;
-  for (let round = 0; round < 300 && otStats().spread > otTol + 1e-9 && Date.now() < otEnd; round++) {
+  // Climb down the ladder (0, 8, 16, … limit) as far as the rules allow; also lift anyone below the floor.
+  for (let round = 0; round < 400 && (otStats().spread > 1e-9 || otStats().under > 1e-9) && Date.now() < otEnd; round++) {
     const byOt = [...active].sort((a, b) => otOf(b) - otOf(a));
     const his = byOt.filter((p) => otOf(p) >= otOf(byOt[0]) - 1e-9);
     const los = [...byOt].reverse();
@@ -1520,46 +1599,54 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
             const mv = segmentSwap(p, q, d, to);
             if (otMove(mv.apply, mv.revert, [p, q])) { moved = true; break outerO; }
           }
+          // trade across days: p's longer shift on d for q's shorter one on another day
+          // (e.g. a nöbet for a gündüz: 8 h move, nöbet and mesai counts move toward each other)
+          if (code(q, d) === '' && !isManual(q, d)) {
+            for (let d2 = 0; d2 < D; d2++) {
+              if (d2 === d || !movable(q, d2) || code(p, d2) !== '' || isManual(p, d2)) continue;
+              if (hoursOf(code(q, d2)) >= hoursOf(code(p, d))) continue;
+              const mv = crossSwap(p, d, q, d2);
+              if (otMove(mv.apply, mv.revert, [p, q])) { moved = true; break outerO; }
+            }
+          }
         }
       }
     }
     if (!moved) break;
   }
 
-  // Why the gap stays above the target, for the one-line warning.
-  let otReason: string | undefined;
-  if (otStats().spread > otTol + 1e-9 && active.length > 1) {
-    const lo = active.reduce((a, p) => (otOf(p) < otOf(a) ? p : a), active[0]);
+  // Why a person cannot get more work, for the one-line warnings.
+  const whyStuck = (lo: number): string => {
     const free: number[] = [];
     for (let d = 0; d < D; d++) if (code(lo, d) === '' && !isManual(lo, d)) free.push(d);
     const leave = cells[lo].filter((c) => UNAVAILABLE.includes(c.code)).length;
     if (free.length === 0) {
-      otReason = `izin/rapor farkı, ${names[lo]} için boş gün kalmadı (${leave} gün izin/rapor/boş, ${cells[lo].filter((c) => c.code === 'Nİ').length} gün nöbet çıkışı)`;
-    } else {
-      const tally: Record<string, number> = {};
-      const add = (k: string) => (tally[k] = (tally[k] ?? 0) + 1);
-      for (const d of free) {
-        let any = false;
-        let why = '';
-        for (const sh of shifts) {
-          if (needOf(d, sh) <= 0) continue;
-          const c = sh.id;
-          if (!allowedAt(lo, d, c)) why ||= 'gün listesi / nöbet muafiyeti';
-          else if (boundaryBan(lo, d, c)) why ||= '2. gün nöbet yasağı';
-          else if (Number.isFinite(limitAlt) && isDutyShift(sh) && alternateRun(lo, d) > limitAlt) why ||= 'günaşırı sınırı';
-          else if (!canTake(lo, d, c)) why ||= 'sonraki gün kuralları';
-          else any = true;
-        }
-        add(any ? 'denge' : why || 'günlük kişi sayıları');
-      }
-      const parts = Object.entries(tally).sort((a, b) => b[1] - a[1]);
-      const text = (k: string, n: number) =>
-        k === 'denge'
-          ? `${n} gün nöbet/mesai/günaşırı ±1 dengesi ya da hafta sonu dengesi bozulmadan takas yok`
-          : `${n} gün ${k}`;
-      otReason = `${names[lo]} kişisinin ${free.length} boş gününden ${parts.map(([k, n]) => text(k, n)).join(', ')}${leave > 0 ? `; ayrıca ${leave} gün izin/rapor farkı` : ''}`;
+      return `izin/rapor farkı, ${names[lo]} için boş gün kalmadı (${leave} gün izin/rapor/boş, ${cells[lo].filter((c) => c.code === 'Nİ').length} gün nöbet çıkışı)`;
     }
-  }
+    const tally: Record<string, number> = {};
+    const add = (k: string) => (tally[k] = (tally[k] ?? 0) + 1);
+    for (const d of free) {
+      let any = false;
+      let why = '';
+      for (const sh of shifts) {
+        if (needOf(d, sh) <= 0) continue;
+        const c = sh.id;
+        if (!allowedAt(lo, d, c)) why ||= 'gün listesi / nöbet muafiyeti';
+        else if (boundaryBan(lo, d, c)) why ||= '2. gün nöbet yasağı';
+        else if (Number.isFinite(limitAlt) && isDutyShift(sh) && alternateRun(lo, d) > limitAlt) why ||= 'günaşırı sınırı';
+        else if (!canTake(lo, d, c)) why ||= 'sonraki gün kuralları';
+        else any = true;
+      }
+      add(any ? 'denge' : why || 'günlük kişi sayıları');
+    }
+    const parts = Object.entries(tally).sort((x, y) => y[1] - x[1]);
+    const text = (k: string, n: number) =>
+      k === 'denge' ? `${n} gün nöbet/mesai/günaşırı ±1 dengesi ya da hafta sonu dengesi bozulmadan takas yok` : `${n} gün ${k}`;
+    return `${names[lo]} kişisinin ${free.length} boş gününden ${parts.map(([k, n]) => text(k, n)).join(', ')}${leave > 0 ? `; ayrıca ${leave} gün izin/rapor farkı` : ''}`;
+  };
+  const lowest = () => active.reduce((x, p) => (otOf(p) < otOf(x) ? p : x), active[0]);
+  const otReason = otStats().spread > otTol + 1e-9 && active.length > 1 ? whyStuck(lowest()) : undefined;
+  const floorReason = active.length && otStats().under > 1e-9 ? whyStuck(lowest()) : undefined;
 
   // Report.
   const maxDev = wkMaxDev();
@@ -1577,7 +1664,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
 
   warnings.push(...boundaryWarnings(settings, cells, dates));
   warnings.push(...alternateWarnings(settings, cells, dates));
-  const report = balanceReport(settings, cells, dates, true, { required, hours, reason: otReason });
+  const report = balanceReport(settings, cells, dates, true, { required, hours, reason: otReason, floorReason });
   warnings.push(...report.warnings);
 
   const result: QuickListResult = {
@@ -1656,7 +1743,7 @@ function ruleViolations(r: QuickListResult, cells: QuickCell[][]): string[] {
 
 const RULE_WARNING = /sonrası (boş gün|".+") (olmalı|gerekiyor)/;
 const ALT_WARNING = /(arka arkaya \d+ günaşırı nöbet var|günü nöbete yazılmamalı \(günaşırı\))/;
-const BALANCE_WARNING = /(en fazla 1 farkla dağıtılamadı|Fazla mesai farkı|Günaşırı nöbet adedi farkı|nöbet \+ \d+ mesai|gün üst üste boş)/;
+const BALANCE_WARNING = /(en fazla 1 farkla dağıtılamadı|Fazla mesai farkı|Zorunlu saat tabanı|Günaşırı nöbet adedi farkı|nöbet \+ \d+ mesai|gün üst üste boş)/;
 
 /**
  * Applies hand edits made after generation and recomputes the summary
