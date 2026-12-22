@@ -11,7 +11,9 @@ import {
   Printer,
   Sparkles,
   Trash2,
+  SlidersHorizontal,
   Upload,
+  Users,
   Wand2,
   X,
   Zap,
@@ -67,6 +69,7 @@ import {
 } from '../utils/quickList';
 import { GridEditToolbar, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
 import { HoursSummaryCells, HoursSummaryHead } from './HoursSummary';
+import { AdSlot } from './AdSlot';
 import {
   formatPeriodRange,
   isSchedulePeriod,
@@ -79,10 +82,12 @@ import {
 } from '../utils/periods';
 
 interface QuickListPageProps {
-  /** Called only when the user presses "Bu listeyi ekibe aktar" */
+  /** Called only when the user presses "Bu Listeyi Ekibe Taşı" */
   onExportToTeam: (result: QuickListResult) => void;
-  /** Explains what the export button does in this context */
+  /** Explains what the move button does in this context */
   exportHint: string;
+  /** Public site only: reserve the ad spots below the form and below the list (off unless VITE_AD_SLOTS=on). */
+  showAdSlots?: boolean;
 }
 
 interface Draft {
@@ -195,7 +200,7 @@ const SPECIAL_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
   { code: 'B', label: 'Boş', hint: 'Bu gün vardiya yazılmasın' },
 ];
 
-export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, exportHint }) => {
+export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, exportHint, showAdSlots = false }) => {
   const bounds = getCalendarBounds();
   const [draft, setDraft] = useState<Draft>(loadDraft);
   const [error, setError] = useState('');
@@ -497,6 +502,14 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
   })();
   const dailyTotal = draft.shifts.reduce((a, s) => a + (Number.isFinite(s.count) ? s.count : 0), 0);
 
+  /** Back to the form (people, period, labels and rules); the list stays as it is. */
+  const editRules = () => {
+    const form = document.getElementById('hizli-form');
+    // An instant jump: a smooth scroll over a long list is slow and can be cut short.
+    form?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    namesRef.current?.focus({ preventScroll: true });
+  };
+
   const handleCopy = async () => {
     if (!result) return;
     const text = quickListToTsv(result, draft.shortNames);
@@ -580,7 +593,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       </header>
 
       {/* 1. Form */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-5">
+      <section id="hizli-form" className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-5 scroll-mt-20" data-testid="quick-form">
         <label className="block">
           <span className="text-sm font-medium text-slate-800">Kişiler</span>
           <span className="block text-xs text-slate-500 mb-1">Virgülle ayırın ya da her satıra bir isim yazın (en fazla {QUICK_LIST_MAX_PEOPLE}).</span>
@@ -977,6 +990,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
         )}
       </section>
 
+      {/* Ad spot (b): the gap below the form, away from its buttons. Off unless VITE_AD_SLOTS=on. */}
+      {showAdSlots && <AdSlot placement="form-alti" className="!px-0 !my-6" />}
+
       {/* 2. Matrix */}
       {(draft.matrixShown || result) && names.length > 0 && dates.length > 0 && (
         <section id="hizli-cizelge" className="bg-white border border-slate-200 rounded-2xl scroll-mt-20 min-w-0">
@@ -991,15 +1007,23 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               </div>
               {result && (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={handleCopy} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50">
+                  <button type="button" onClick={handleCopy} data-testid="quick-copy-text" title="Tabloyu düz metin olarak panoya kopyalar" className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50">
                     {copied ? <Check className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4" />}
-                    {copied ? 'Kopyalandı' : 'Kopyala'}
+                    {copied ? 'Kopyalandı' : 'Metin Olarak Kopyala'}
                   </button>
                   <button type="button" onClick={handlePrint} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50">
-                    <Printer className="w-4 h-4" /> Yazdır / PDF
+                    <Printer className="w-4 h-4" /> Yazdır / Sade Görünüm
                   </button>
                   <button type="button" onClick={handleDownload} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50">
                     <Download className="w-4 h-4" /> Tabloyu İndir (CSV)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={editRules}
+                    data-testid="quick-edit-rules"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50"
+                  >
+                    <SlidersHorizontal className="w-4 h-4" /> Kuralları Düzenle
                   </button>
                 </div>
               )}
@@ -1209,19 +1233,34 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               </ul>
             </div>
           )}
+        </section>
+      )}
 
-          {result && (
-            <div className="px-4 sm:px-6 py-4 border-t border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center gap-3 rounded-b-2xl">
-              <button
-                type="button"
-                onClick={() => onExportToTeam(result)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-teal-800 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg"
-              >
-                <Upload className="w-4 h-4" /> Bu listeyi ekibe aktar
-              </button>
-              <p className="text-xs text-slate-500">{exportHint}</p>
-            </div>
-          )}
+      {/* Ad spot (a): below the list, before the team card. Off unless VITE_AD_SLOTS=on. */}
+      {showAdSlots && result && <AdSlot placement="liste-alti" className="!px-0 !my-6" />}
+
+      {/* Team side, only after a list exists: names, labels and dates go to the team draft. */}
+      {result && (
+        <section className="bg-white border border-teal-200 rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4" data-testid="quick-move-to-team">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Users className="w-4 h-4 text-teal-700" aria-hidden /> Bu Listeyi Ekibe Taşı
+            </h2>
+            <p className="text-sm text-slate-600">
+              {result.settings.names.length} kişi, {result.settings.shifts.length} vardiya etiketi ve {fmtDate(result.dates[0])} –{' '}
+              {fmtDate(result.dates[result.dates.length - 1])} aralığı ekibin taslak çizelgesine aktarılır. İzin talepleri, ekip
+              sohbeti ve fotoğraf paylaşımı ekip alanında.
+            </p>
+            <p className="text-xs text-slate-500">{exportHint}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onExportToTeam(result)}
+            data-testid="quick-move-to-team-button"
+            className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+          >
+            <Upload className="w-4 h-4" /> Bu Listeyi Ekibe Taşı
+          </button>
         </section>
       )}
 

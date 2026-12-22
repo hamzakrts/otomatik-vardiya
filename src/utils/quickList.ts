@@ -155,6 +155,8 @@ export const QUICK_LIST_MAX_DAYS = 93;
 export const QUICK_LIST_MAX_PEOPLE = 60;
 export const QUICK_LIST_MAX_MID = 6;
 export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v3';
+/** Set when "Bu Listeyi Ekibe Taşı" sends the visitor to sign in: open the transfer dialog once after sign-in. */
+export const QUICK_LIST_MOVE_PROMPT_KEY = 'ov_quick_list_move_prompt';
 export const QUICK_LIST_DRAFT_KEY = 'ov_quick_list_draft_v2';
 export const QUICK_DAILY_HOURS = FULL_DAY_OWED_HOURS;
 /** Last-day shifts of lists made on this device, for the next period's day-1 rule. */
@@ -1961,6 +1963,8 @@ export interface QuickImportPlan {
   newMembers: TeamMember[];
   /** quick code -> team cell code */
   codeMap: Record<string, string>;
+  /** Quick list shifts the team does not have yet: added to the team's rules on import */
+  newShifts: ShiftDefinition[];
   typeNotes: string[];
   monthKeys: string[];
 }
@@ -1986,22 +1990,45 @@ export function planQuickListImport(r: QuickListResult, team: Team): QuickImport
   const day = teamShifts.find((s) => !s.isNight && (s.category === 'day' || lower(s.name).includes('gündüz'))) ?? teamShifts.find((s) => !s.isNight);
   const night = teamShifts.find((s) => s.isNight);
   const sameTime = (q: QuickShift) => teamShifts.find((s) => s.startTime === q.start && s.endTime === q.end);
-  const midFallback =
-    teamShifts.find((s) => !s.isNight && s.id !== day?.id && /ara/.test(lower(s.name))) ?? teamShifts.find((s) => !s.isNight && s.id !== day?.id);
+  const sameName = (q: QuickShift) => teamShifts.find((s) => lower(s.name.trim()) === lower(q.label.trim()));
 
+  // Every label of the quick list reaches the team: a shift the team lacks (no same name,
+  // no same hours) is added to its rules with the list's name, hours and head counts.
+  const usedCodes = new Set(teamShifts.map((s) => s.code));
+  const newShifts: ShiftDefinition[] = [];
   const codeMap: Record<string, string> = { '': '', 'Nİ': 'Nİ', 'Yİ': 'Yİ', R: 'R', B: 'B', NOT: 'Yİ' };
   for (const q of r.settings.shifts) {
     let target: ShiftDefinition | undefined;
-    if (q.kind === 'day') target = day;
-    else if (q.kind === 'night') target = night;
-    else target = sameTime(q) ?? midFallback ?? day;
-    codeMap[q.id] = target?.id ?? '';
-    if (!target) typeNotes.push(`Ekipte "${q.label}" karşılığı vardiya yok; bu günler boş bırakılacak.`);
-    else if (q.kind === 'mid' && target.id === day?.id) typeNotes.push(`Ekipte "${q.label}" karşılığı yok; bu günler "${day?.name ?? 'gündüz'}" olarak yazılacak.`);
+    if (q.kind === 'day') target = sameName(q) ?? day;
+    else if (q.kind === 'night') target = sameName(q) ?? night;
+    else target = sameName(q) ?? sameTime(q);
+    if (!target) {
+      let code = q.id;
+      for (let n = 2; usedCodes.has(code); n++) code = `${q.id}${n}`;
+      usedCodes.add(code);
+      target = {
+        id: `sh-ql-${stamp}-${q.id}`,
+        code,
+        name: q.label.trim() || code,
+        category: q.kind === 'day' ? 'day' : q.kind === 'night' ? 'night' : 'intermediate',
+        startTime: q.start,
+        endTime: q.end,
+        hours: calcHoursBetween(q.start, q.end),
+        weekdayCount: q.count,
+        holidayCount: q.weekendCount ?? q.count,
+        isNight: q.kind === 'night',
+        nextDay: q.nextDay === 'off' ? 'off' : 'auto',
+      };
+      newShifts.push(target);
+      typeNotes.push(
+        `Ekibe yeni vardiya eklenecek: "${target.name}" (${q.start}–${q.end}, hafta içi ${target.weekdayCount}, hafta sonu ${target.holidayCount} kişi).`
+      );
+    }
+    codeMap[q.id] = target.id;
   }
   if (r.cells.some((row) => row.some((c) => c.code === 'NOT'))) typeNotes.push('Not yazılan günler ekipte yıllık izin (Yİ) olarak işaretlenecek.');
   const monthKeys = Array.from(new Set(r.dates.map((d) => d.slice(0, 7))));
-  return { memberIdByName, newMembers, codeMap, typeNotes, monthKeys };
+  return { memberIdByName, newMembers, codeMap, newShifts, typeNotes, monthKeys };
 }
 
 /** Writes the quick list into the team's monthly schedules (overwrites only those people/days). */
@@ -2021,7 +2048,10 @@ export function applyQuickListImport(r: QuickListResult, team: Team, plan: Quick
     });
     schedules[mk] = { ...base, cells };
   });
-  return { ...team, members: [...team.members, ...plan.newMembers], schedules };
+  const known = new Set(team.rules.shifts.map((x) => x.id));
+  const added = (plan.newShifts ?? []).filter((x) => !known.has(x.id));
+  const rules = added.length ? { ...team.rules, shifts: [...team.rules.shifts, ...added] } : team.rules;
+  return { ...team, rules, members: [...team.members, ...plan.newMembers], schedules };
 }
 
 /* ------------------------------------------------------------------ */

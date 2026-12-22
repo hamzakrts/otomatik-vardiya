@@ -78,6 +78,7 @@ import { QuickListPage } from './components/QuickListPage';
 import {
   applyQuickListImport,
   planQuickListImport,
+  QUICK_LIST_MOVE_PROMPT_KEY,
   QUICK_LIST_PENDING_KEY,
   QuickListResult,
   holdsHardLines,
@@ -1024,8 +1025,14 @@ export default function App() {
       return;
     }
     setPendingQuickList(result);
+    try {
+      // After sign-in the transfer dialog opens by itself, once (see the effect below).
+      sessionStorage.setItem(QUICK_LIST_MOVE_PROMPT_KEY, '1');
+    } catch {
+      // the banner in the team area still offers it
+    }
     navigatePublic('login');
-    showToast('Liste bu cihazda bekletiliyor. Yönetici hesabınızla girince "Ekibe aktar" ile onaylayabilirsiniz.', 'info');
+    showToast('Liste bu cihazda bekletiliyor. Yönetici hesabınızla girince ekibin taslağına aktarmak için onayınız istenecek.', 'info');
   };
 
   /** Manager session: shows what will change and writes only after confirmation. */
@@ -1056,6 +1063,21 @@ export default function App() {
       },
     });
   };
+
+  // "Bu Listeyi Ekibe Taşı" on the public site, then sign-in: open the transfer dialog
+  // straight away (names, labels and dates into the team draft), once per move.
+  useEffect(() => {
+    if (!pendingQuickList || !currentTeam || !canViewCetele(currentTeam, currentUser)) return;
+    let wanted = false;
+    try {
+      wanted = sessionStorage.getItem(QUICK_LIST_MOVE_PROMPT_KEY) === '1';
+      if (wanted) sessionStorage.removeItem(QUICK_LIST_MOVE_PROMPT_KEY);
+    } catch {
+      wanted = false;
+    }
+    if (wanted) requestQuickListImport(pendingQuickList);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingQuickList, currentTeam?.id, currentUser?.id]);
 
   const handleAddMember = (name: string, exemptFromNight: boolean) => {
     if (!currentTeam) return;
@@ -1235,6 +1257,7 @@ export default function App() {
           onOpenAuth={(mode) => navigatePublic(mode)}
           quickListSlot={
             <QuickListPage
+              showAdSlots
               onExportToTeam={handleStashQuickList}
               exportHint="Liste yalnızca bu cihazda bekletilir. Yönetici hesabınızla girdiğinizde onayınızla ekibin çizelgesine aktarılır."
             />

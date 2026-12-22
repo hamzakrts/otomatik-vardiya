@@ -1,67 +1,39 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { CONSENT_CHANGED_EVENT, getConsent } from './ConsentBanner';
+import React from 'react';
 
 /**
- * Ad placement for text and guide blocks only (never inside or next to the schedule
- * or its buttons). Renders nothing until VITE_ADSENSE_CLIENT (ca-pub-…) and
- * VITE_ADSENSE_SLOT are set at build time and the visitor has made a consent choice.
+ * Reserved space for a future ad. No ad script, ad code or network request lives here:
+ * the component only draws an empty, labelled box so the page keeps its layout once an
+ * ad network is connected later.
+ *
+ * Off by default. It shows only when the build sets VITE_AD_SLOTS=on (for example in
+ * the Cloudflare build variables); otherwise it renders nothing and takes no space.
+ *
+ * Allowed placements (nowhere else, never next to buttons, dialogs or action rows):
+ *  - 'liste-alti'   below the generated list (Hızlı Liste output)
+ *  - 'form-alti'    the gap below the form / rules, before the schedule
+ *  - 'footer-ustu'  just above the footer
+ *
+ * The box has a fixed minimum height so it cannot shift the content around it (CLS).
  */
-const CLIENT = (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined)?.trim() ?? '';
-const SLOT = (import.meta.env.VITE_ADSENSE_SLOT as string | undefined)?.trim() ?? '';
-const ENABLED = /^ca-pub-\d{10,20}$/.test(CLIENT) && /^\d{5,20}$/.test(SLOT);
+export type AdPlacement = 'liste-alti' | 'form-alti' | 'footer-ustu';
 
-type AdsQueue = Array<Record<string, unknown>> & { requestNonPersonalizedAds?: number };
-declare global {
-  interface Window {
-    adsbygoogle?: AdsQueue;
-  }
-}
+export const AD_SLOTS_ENABLED = String(import.meta.env.VITE_AD_SLOTS ?? '').trim().toLowerCase() === 'on';
 
-let scriptAdded = false;
-function ensureScript(personalised: boolean) {
-  window.adsbygoogle = window.adsbygoogle || ([] as unknown as AdsQueue);
-  window.adsbygoogle.requestNonPersonalizedAds = personalised ? 0 : 1;
-  if (scriptAdded) return;
-  scriptAdded = true;
-  const s = document.createElement('script');
-  s.async = true;
-  s.crossOrigin = 'anonymous';
-  s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(CLIENT)}`;
-  document.head.appendChild(s);
-}
+/** Fixed height of the reserved box (a common 300×250 / responsive display size). */
+export const AD_SLOT_MIN_HEIGHT = 250;
 
-export const AdSlot: React.FC<{ slotName: string }> = ({ slotName }) => {
-  const [consent, setConsent] = useState(getConsent);
-  const pushed = useRef(false);
-
-  useEffect(() => {
-    const update = () => setConsent(getConsent());
-    window.addEventListener(CONSENT_CHANGED_EVENT, update);
-    return () => window.removeEventListener(CONSENT_CHANGED_EVENT, update);
-  }, []);
-
-  useEffect(() => {
-    if (!ENABLED || !consent || pushed.current) return;
-    ensureScript(consent === 'all');
-    try {
-      (window.adsbygoogle as AdsQueue).push({});
-      pushed.current = true;
-    } catch {
-      // ad blocked or script failed: the page works without it
-    }
-  }, [consent]);
-
-  if (!ENABLED || !consent) return null;
+export const AdSlot: React.FC<{ placement: AdPlacement; className?: string }> = ({ placement, className }) => {
+  if (!AD_SLOTS_ENABLED) return null;
   return (
-    <aside aria-label="Reklam" className="my-8 border-t border-slate-200 pt-3" data-ad-placement={slotName}>
+    <aside
+      aria-label="Reklam alanı"
+      data-ad-placement={placement}
+      className={`w-full max-w-[1200px] mx-auto my-8 px-3 sm:px-6 ${className ?? ''}`}
+    >
       <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Reklam</div>
-      <ins
-        className="adsbygoogle"
-        style={{ display: 'block' }}
-        data-ad-client={CLIENT}
-        data-ad-slot={SLOT}
-        data-ad-format="auto"
-        data-full-width-responsive="true"
+      <div
+        className="w-full rounded-lg border border-dashed border-slate-200 bg-slate-50/60"
+        style={{ minHeight: AD_SLOT_MIN_HEIGHT }}
       />
     </aside>
   );
