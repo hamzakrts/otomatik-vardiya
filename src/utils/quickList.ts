@@ -2,50 +2,143 @@
  * "Hızlı Liste Oluştur": account-free, team-free schedule generator.
  * Runs entirely in the browser; nothing is written to the database unless the
  * manager explicitly presses "Bu listeyi ekibe aktar".
+ *
+ * Flow: settings (names, dates, shift hours) → blank matrix → manual cells
+ * (izin, rapor, notes, fixed shifts) → "Çizelgeyi Oluştur" fills the rest.
  */
 import type { MonthSchedule, Team, TeamMember } from '../types';
-import { addDaysToDateStr, getCalendarBounds, getWeekdayIndexFromDateStr, WEEKDAY_SHORT_TR } from './calendar';
+import {
+  addDaysToDateStr,
+  getCalendarBounds,
+  getWeekdayIndexFromDateStr,
+  listSpecialDays,
+  WEEKDAY_SHORT_TR,
+} from './calendar';
+import { calcHoursBetween } from './shifts';
 
-export interface QuickShiftType {
-  name: string;
-  /** People per day; null = share automatically */
-  perDay: number | null;
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+/** G gündüz · N gece · A ara · Nİ gece sonrası dinlenme · Yİ izin · R rapor · B çalışmasın · NOT serbest not */
+export type QuickCode = '' | 'G' | 'N' | 'A' | 'Nİ' | 'Yİ' | 'R' | 'B' | 'NOT';
+
+export interface QuickCell {
+  code: QuickCode;
+  /** Text for NOT cells */
+  note?: string;
+  /** Entered by hand: kept as-is when the list is (re)generated */
+  manual?: boolean;
 }
 
-export interface QuickListInput {
+export interface QuickSettings {
   names: string[];
   startDate: string;
   endDate: string;
-  types: QuickShiftType[];
+  dayStart: string;
+  dayEnd: string;
+  nightStart: string;
+  nightEnd: string;
+  hasMid: boolean;
+  midStart: string;
+  midEnd: string;
+}
+
+/** Manual cells by person name and date, so they survive edits to the name list. */
+export type QuickManualMap = Record<string, Record<string, QuickCell>>;
+
+export interface QuickDayInfo {
+  dateStr: string;
+  weekday: number;
+  /** Saturday, Sunday or an official holiday: counts as a weekend duty day */
+  weekendLike: boolean;
+  holidayName?: string;
+  /** Hours a full-time person owes that day (8 weekday, 4 arife, 0 weekend/holiday) */
+  requiredHours: number;
+}
+
+export interface QuickSummaryRow {
+  name: string;
+  day: number;
+  night: number;
+  mid: number;
+  leaveDays: number;
+  reportDays: number;
+  weekendDuties: number;
+  weekendAvailable: number;
+  weekendTarget: number;
+  workedHours: number;
+  requiredHours: number;
+  /** workedHours - requiredHours (positive = fazla çalışma) */
+  overtime: number;
 }
 
 export interface QuickListResult {
-  input: QuickListInput;
+  settings: QuickSettings;
   dates: string[];
-  /** grid[personIndex][dateIndex] = type index */
-  grid: number[][];
-  /** counts[personIndex][typeIndex] */
-  counts: number[][];
-  offTypeIndexes: number[];
-  nightTypeIndexes: number[];
+  days: QuickDayInfo[];
+  /** cells[personIndex][dateIndex] */
+  cells: QuickCell[][];
+  hours: { G: number; N: number; A: number };
+  summary: QuickSummaryRow[];
+  weekendWithinOne: boolean;
   warnings: string[];
   createdAt: string;
 }
 
 export const QUICK_LIST_MAX_DAYS = 93;
 export const QUICK_LIST_MAX_PEOPLE = 60;
-export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v1';
+export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v2';
+export const QUICK_LIST_DRAFT_KEY = 'ov_quick_list_draft_v1';
+export const QUICK_DAILY_HOURS = 8;
+
+export const QUICK_CODE_LABEL: Record<QuickCode, string> = {
+  '': '',
+  G: 'Gündüz',
+  N: 'Gece',
+  A: 'Ara',
+  'Nİ': 'Gece sonrası dinlenme',
+  'Yİ': 'İzin',
+  R: 'Rapor',
+  B: 'Boş (çalışmasın)',
+  NOT: 'Not',
+};
+
+export const QUICK_CODE_SHORT: Record<QuickCode, string> = {
+  '': '',
+  G: 'G',
+  N: 'N',
+  A: 'A',
+  'Nİ': 'Nİ',
+  'Yİ': 'İzin',
+  R: 'Rapor',
+  B: 'Boş',
+  NOT: 'Not',
+};
+
+export const QUICK_CODE_COLOR: Record<QuickCode, { bg: string; fg: string }> = {
+  '': { bg: '#ffffff', fg: '#94a3b8' },
+  G: { bg: '#e0f2fe', fg: '#0c4a6e' },
+  N: { bg: '#ede9fe', fg: '#4c1d95' },
+  A: { bg: '#dcfce7', fg: '#14532d' },
+  'Nİ': { bg: '#f1f5f9', fg: '#64748b' },
+  'Yİ': { bg: '#fef3c7', fg: '#78350f' },
+  R: { bg: '#ffedd5', fg: '#9a3412' },
+  B: { bg: '#ffe4e6', fg: '#9f1239' },
+  NOT: { bg: '#fae8ff', fg: '#701a75' },
+};
+
+const WORK: QuickCode[] = ['G', 'N', 'A'];
+/** Days the person is excused: they do not owe hours and cannot be scheduled */
+const EXCUSED: QuickCode[] = ['Yİ', 'R', 'NOT'];
+
+export const isWorkCode = (c: QuickCode) => WORK.includes(c);
+
+/* ------------------------------------------------------------------ */
+/* Input helpers                                                       */
+/* ------------------------------------------------------------------ */
 
 const lower = (s: string) => s.toLocaleLowerCase('tr-TR');
-
-export function isOffTypeName(name: string): boolean {
-  const k = lower(name);
-  return ['boş', 'bos', 'izin', 'tatil', 'off', 'serbest', 'dinlenme', 'istirahat'].some((w) => k.includes(w));
-}
-
-export function isNightTypeName(name: string): boolean {
-  return /gece|nöbet|nobet/.test(lower(name));
-}
 
 /** Splits names typed with commas or new lines; trims, removes blanks and duplicates. */
 export function parseNames(raw: string): string[] {
@@ -73,120 +166,355 @@ export function listDates(start: string, end: string): string[] {
   return out;
 }
 
-export function validateQuickInput(input: QuickListInput): string | null {
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function validateQuickSettings(s: QuickSettings): string | null {
   const { minDate, maxDate } = getCalendarBounds();
-  if (input.names.length < 2) return 'En az iki kişi adı yazın (virgülle ya da alt alta).';
-  if (input.names.length > QUICK_LIST_MAX_PEOPLE) return `En fazla ${QUICK_LIST_MAX_PEOPLE} kişi ekleyebilirsiniz.`;
-  if (!input.startDate || !input.endDate) return 'Başlangıç ve bitiş tarihini seçin.';
-  if (input.endDate < input.startDate) return 'Bitiş tarihi başlangıçtan önce olamaz.';
-  if (input.startDate < minDate || input.endDate > maxDate) {
-    return `Tarihler ${minDate.split('-').reverse().join('.')} ile ${maxDate.split('-').reverse().join('.')} arasında olmalı.`;
+  if (s.names.length < 3) return 'En az üç kişi adı yazın (virgülle ya da alt alta).';
+  if (s.names.length > QUICK_LIST_MAX_PEOPLE) return `En fazla ${QUICK_LIST_MAX_PEOPLE} kişi ekleyebilirsiniz.`;
+  if (!s.startDate || !s.endDate) return 'Başlangıç ve bitiş tarihini seçin.';
+  if (s.endDate < s.startDate) return 'Bitiş tarihi başlangıçtan önce olamaz.';
+  if (s.startDate < minDate || s.endDate > maxDate) {
+    return `Tarihler ${fmt(minDate)} ile ${fmt(maxDate)} arasında olmalı.`;
   }
-  if (listDates(input.startDate, input.endDate).length > QUICK_LIST_MAX_DAYS) {
-    return `Bir listede en fazla ${QUICK_LIST_MAX_DAYS} gün olabilir.`;
-  }
-  const types = input.types.filter((t) => t.name.trim());
-  if (types.length === 0) return 'En az bir vardiya tipi yazın (ör. Gündüz, Gece, Boş).';
-  if (types.every((t) => isOffTypeName(t.name))) return 'En az bir çalışma vardiyası gerekli (ör. Gündüz).';
-  const fixed = types.reduce((a, t) => a + (t.perDay ?? 0), 0);
-  if (fixed > input.names.length) return 'Günlük kişi sayılarının toplamı kişi sayısını geçemez.';
+  if (listDates(s.startDate, s.endDate).length > QUICK_LIST_MAX_DAYS) return `Bir listede en fazla ${QUICK_LIST_MAX_DAYS} gün olabilir.`;
+  const times: [string, string][] = [
+    [s.dayStart, 'Gündüz başlangıç'],
+    [s.dayEnd, 'Gündüz bitiş'],
+    [s.nightStart, 'Gece başlangıç'],
+    [s.nightEnd, 'Gece bitiş'],
+  ];
+  if (s.hasMid) times.push([s.midStart, 'Ara vardiya başlangıç'], [s.midEnd, 'Ara vardiya bitiş']);
+  for (const [t, label] of times) if (!TIME_RE.test(t)) return `${label} saatini SS:DD biçiminde girin.`;
   return null;
 }
 
-/**
- * Fair rotation: every day each working shift is filled by the people who worked
- * that shift (and in total) the least so far; after a night shift a person gets the
- * off type next day when one exists and is never put on a day shift right away.
- */
-export function generateQuickList(input: QuickListInput): QuickListResult {
-  const types = input.types.filter((t) => t.name.trim()).map((t) => ({ ...t, name: t.name.trim() }));
-  const names = input.names;
-  const n = names.length;
-  const dates = listDates(input.startDate, input.endDate);
-  const offIdx = types.map((t, i) => (isOffTypeName(t.name) ? i : -1)).filter((i) => i >= 0);
-  const nightIdx = types.map((t, i) => (!isOffTypeName(t.name) && isNightTypeName(t.name) ? i : -1)).filter((i) => i >= 0);
-  const workIdx = types.map((_, i) => i).filter((i) => !offIdx.includes(i));
+export function shiftHours(s: QuickSettings): { G: number; N: number; A: number } {
+  return {
+    G: calcHoursBetween(s.dayStart, s.dayEnd),
+    N: calcHoursBetween(s.nightStart, s.nightEnd),
+    A: s.hasMid ? calcHoursBetween(s.midStart, s.midEnd) : 0,
+  };
+}
 
-  // Daily headcount per type: fixed values first, the rest shared evenly.
-  const perDay = types.map((t) => (t.perDay != null ? Math.max(0, Math.floor(t.perDay)) : -1));
-  const autoTypes = types.map((_, i) => i).filter((i) => perDay[i] < 0);
-  const fixedSum = perDay.reduce((a, v) => a + (v > 0 ? v : 0), 0);
-  let remaining = Math.max(0, n - fixedSum);
-  const autoWork = autoTypes.filter((i) => workIdx.includes(i));
-  const autoOff = autoTypes.filter((i) => offIdx.includes(i));
-  if (autoOff.length > 0) {
-    // Leave everyone not needed on working shifts off.
-    const shareTargets = autoTypes.length;
-    const base = Math.floor(remaining / shareTargets);
-    let extra = remaining - base * shareTargets;
-    for (const i of autoWork) {
-      perDay[i] = base + (extra > 0 ? 1 : 0);
-      if (extra > 0) extra -= 1;
-    }
-    remaining = Math.max(0, n - perDay.reduce((a, v) => a + (v > 0 ? v : 0), 0));
-    for (const i of autoOff) perDay[i] = 0; // filled with whoever is left
-  } else {
-    const base = autoWork.length ? Math.floor(remaining / autoWork.length) : 0;
-    let extra = autoWork.length ? remaining - base * autoWork.length : 0;
-    for (const i of autoWork) {
-      perDay[i] = base + (extra > 0 ? 1 : 0);
-      if (extra > 0) extra -= 1;
+const holidayCache = new Map<number, Map<string, { name: string; halfDay?: boolean }>>();
+function holidaysOf(year: number) {
+  let m = holidayCache.get(year);
+  if (!m) {
+    m = new Map(listSpecialDays(year).filter((d) => d.kind === 'holiday').map((d) => [d.dateStr, { name: d.name, halfDay: d.halfDay }]));
+    holidayCache.set(year, m);
+  }
+  return m;
+}
+
+export function dayInfo(dateStr: string): QuickDayInfo {
+  const weekday = getWeekdayIndexFromDateStr(dateStr);
+  const hol = holidaysOf(Number(dateStr.slice(0, 4))).get(dateStr);
+  const isWeekend = weekday >= 5;
+  const fullHoliday = Boolean(hol && !hol.halfDay);
+  const weekendLike = isWeekend || fullHoliday;
+  const requiredHours = weekendLike ? 0 : hol?.halfDay ? QUICK_DAILY_HOURS / 2 : QUICK_DAILY_HOURS;
+  return { dateStr, weekday, weekendLike, holidayName: hol?.name, requiredHours };
+}
+
+/** Blank matrix (only manual cells filled) for the current settings. */
+export function buildBlankCells(names: string[], dates: string[], manual: QuickManualMap): QuickCell[][] {
+  return names.map((name) => dates.map((d) => manual[name]?.[d] ?? { code: '' }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Generator                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Daily headcount, scaled to team size; weekends/holidays run lighter. */
+export function dailyNeeds(n: number, day: QuickDayInfo, hasMid: boolean): { G: number; N: number; A: number } {
+  const N = Math.max(1, Math.round(n / 5));
+  const G = day.weekendLike ? Math.max(1, Math.round(n / 6)) : Math.max(1, Math.round(n / 5));
+  const A = hasMid && !day.weekendLike ? Math.max(1, Math.round(n / 8)) : 0;
+  return { G, N, A };
+}
+
+export function generateQuickList(settings: QuickSettings, manual: QuickManualMap): QuickListResult {
+  const names = settings.names;
+  const n = names.length;
+  const dates = listDates(settings.startDate, settings.endDate);
+  const days = dates.map(dayInfo);
+  const D = dates.length;
+  const hours = shiftHours(settings);
+  const hoursOf = (c: QuickCode) => (c === 'G' ? hours.G : c === 'N' ? hours.N : c === 'A' ? hours.A : 0);
+  const warnings: string[] = [];
+
+  const cells: QuickCell[][] = buildBlankCells(names, dates, manual).map((row) => row.map((c) => ({ ...c })));
+  const isManual = (p: number, d: number) => Boolean(cells[p][d].manual);
+  const code = (p: number, d: number): QuickCode => (d >= 0 && d < D ? cells[p][d].code : '');
+  const setAuto = (p: number, d: number, c: QuickCode) => {
+    cells[p][d] = { code: c };
+  };
+
+  // Rest day after every hand-entered night shift.
+  for (let p = 0; p < n; p++) {
+    for (let d = 0; d < D; d++) {
+      if (code(p, d) !== 'N' || d + 1 >= D) continue;
+      const next = cells[p][d + 1];
+      if (!next.manual) setAuto(p, d + 1, 'Nİ');
+      else if (isWorkCode(next.code)) {
+        warnings.push(`${names[p]}: ${fmt(dates[d + 1])} gece sonrası olmasına rağmen elle vardiya yazılmış; gece sonrası gün boş bırakılmalı.`);
+      }
     }
   }
 
-  const grid: number[][] = names.map(() => dates.map(() => -1));
-  const counts: number[][] = names.map(() => types.map(() => 0));
-  const workTotal = names.map(() => 0);
-  const warnings: string[] = [];
-  const restAfterNight = offIdx.length > 0;
+  // Hours owed: weekday hours minus excused days (izin, rapor, not).
+  const required = names.map((_, p) =>
+    days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0)
+  );
+  const worked = names.map(() => 0);
+  const counts = names.map(() => ({ G: 0, N: 0, A: 0 }));
+  const wkDuties = names.map(() => 0);
+  const addWork = (p: number, d: number, c: QuickCode, sign = 1) => {
+    worked[p] += sign * hoursOf(c);
+    if (c === 'G' || c === 'N' || c === 'A') counts[p][c] += sign;
+    if (days[d].weekendLike) wkDuties[p] += sign;
+  };
+  for (let p = 0; p < n; p++) for (let d = 0; d < D; d++) if (isWorkCode(code(p, d))) addWork(p, d, code(p, d));
 
-  dates.forEach((_, di) => {
-    const free = new Set(names.map((__, pi) => pi));
-    const workedNightYesterday = (pi: number) => di > 0 && nightIdx.includes(grid[pi][di - 1]);
-    // Night shifts first so rest rules can be applied to the others.
-    const order = [...workIdx].sort((a, b) => Number(nightIdx.includes(b)) - Number(nightIdx.includes(a)));
-    for (const ti of order) {
-      const need = perDay[ti];
-      for (let k = 0; k < need; k++) {
-        const candidates = [...free].filter((pi) => !(restAfterNight && workedNightYesterday(pi)));
-        const pool = candidates.length > 0 ? candidates : [...free];
+  // Weekend balance target: share of weekend slots by available weekend days.
+  const needs = days.map((day) => dailyNeeds(n, day, settings.hasMid));
+  const wkAvail = names.map((_, p) =>
+    days.reduce((acc, day, d) => acc + (day.weekendLike && !['Yİ', 'R', 'NOT', 'B'].includes(code(p, d)) ? 1 : 0), 0)
+  );
+  const wkSlots = days.reduce((acc, day, d) => acc + (day.weekendLike ? needs[d].G + needs[d].N + needs[d].A : 0), 0);
+  const sumAvail = wkAvail.reduce((a, b) => a + b, 0);
+  const wkTarget = wkAvail.map((a) => (sumAvail > 0 ? (wkSlots * a) / sumAvail : 0));
+
+  /** Free for a new shift on day d (and, for nights, the next day can become rest). */
+  const canTake = (p: number, d: number, c: QuickCode) => {
+    if (code(p, d) !== '') return false;
+    if (code(p, d - 1) === 'N') return false;
+    if (c === 'N' && d + 1 < D) {
+      const next = cells[p][d + 1];
+      if (next.manual && isWorkCode(next.code)) return false;
+      if (!next.manual && next.code !== '' && next.code !== 'Nİ') return false;
+    }
+    return true;
+  };
+  const place = (p: number, d: number, c: QuickCode) => {
+    setAuto(p, d, c);
+    addWork(p, d, c);
+    if (c === 'N' && d + 1 < D && !cells[p][d + 1].manual) setAuto(p, d + 1, 'Nİ');
+  };
+  const unplace = (p: number, d: number) => {
+    const c = code(p, d);
+    addWork(p, d, c, -1);
+    setAuto(p, d, '');
+    if (c === 'N' && d + 1 < D && !cells[p][d + 1].manual && cells[p][d + 1].code === 'Nİ') setAuto(p, d + 1, '');
+  };
+
+  const progressOf = (d: number) => (d + 1) / D;
+  const score = (p: number, d: number, c: QuickCode) => {
+    const day = days[d];
+    let s = 0;
+    if (day.weekendLike) {
+      s += (wkDuties[p] - wkTarget[p]) * 100;
+      if (wkDuties[p] === 0 && wkAvail[p] > 0) s -= 400;
+    }
+    // Stay close to owed hours along the way.
+    s += (worked[p] - required[p] * progressOf(d)) * 2;
+    if (c === 'N') s += counts[p].N * 25;
+    if (c === 'A') s += counts[p].A * 20;
+    if (c === 'G') s += counts[p].G * 3;
+    return s + ((p + d) % n) * 0.01;
+  };
+
+  // 1) Daily coverage, nights first.
+  for (let d = 0; d < D; d++) {
+    for (const c of ['N', 'G', 'A'] as const) {
+      const need = needs[d][c];
+      let have = cells.reduce((acc, row) => acc + (row[d].code === c ? 1 : 0), 0);
+      while (have < need) {
+        const pool = names.map((_, p) => p).filter((p) => canTake(p, d, c));
         if (pool.length === 0) {
-          warnings.push(`${dates[di]}: "${types[ti].name}" için yeterli kişi kalmadı.`);
+          warnings.push(`${fmt(dates[d])}: ${QUICK_CODE_LABEL[c]} için yeterli kişi yok (${have}/${need}).`);
           break;
         }
-        pool.sort(
-          (a, b) =>
-            counts[a][ti] - counts[b][ti] ||
-            workTotal[a] - workTotal[b] ||
-            ((a + di) % n) - ((b + di) % n)
-        );
-        const pi = pool[0];
-        grid[pi][di] = ti;
-        counts[pi][ti] += 1;
-        workTotal[pi] += 1;
-        free.delete(pi);
+        pool.sort((a, b) => score(a, d, c) - score(b, d, c));
+        place(pool[0], d, c);
+        have += 1;
       }
     }
-    // Everyone left: the off type with the lowest count, else the working type they did least.
-    for (const pi of free) {
-      const targets = offIdx.length > 0 ? offIdx : workIdx;
-      const ti = [...targets].sort((a, b) => counts[pi][a] - counts[pi][b])[0];
-      grid[pi][di] = ti;
-      counts[pi][ti] += 1;
-      if (!offIdx.includes(ti)) workTotal[pi] += 1;
+  }
+
+  // 2) Weekend balance: move weekend shifts from over-target to under-target people.
+  const wkMaxDev = () => Math.max(0, ...names.map((_, p) => (wkAvail[p] > 0 ? Math.abs(wkDuties[p] - wkTarget[p]) : 0)));
+  const rel = (p: number) => wkDuties[p] - wkTarget[p];
+  for (let iter = 0; iter < 400; iter++) {
+    if (wkMaxDev() <= 1 + 1e-9) break;
+    const order = names.map((_, p) => p).filter((p) => wkAvail[p] > 0);
+    const donors = [...order].sort((a, b) => rel(b) - rel(a));
+    const receivers = [...order].sort((a, b) => rel(a) - rel(b));
+    let moved = false;
+    outer: for (const dn of donors) {
+      for (const rc of receivers) {
+        if (dn === rc || rel(dn) - rel(rc) <= 1 + 1e-9) continue;
+        for (let d = 0; d < D; d++) {
+          if (!days[d].weekendLike) continue;
+          const c = code(dn, d);
+          if (!isWorkCode(c) || isManual(dn, d)) continue;
+          if (!canTake(rc, d, c)) continue;
+          unplace(dn, d);
+          if (!canTake(rc, d, c)) {
+            place(dn, d, c);
+            continue;
+          }
+          place(rc, d, c);
+          moved = true;
+          break outer;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  // 3) Even out overtime: move weekday shifts from the most to the least overworked person.
+  const ot = (p: number) => worked[p] - required[p];
+  for (let iter = 0; iter < 800; iter++) {
+    const order = names.map((_, p) => p).sort((a, b) => ot(b) - ot(a));
+    let moved = false;
+    outer2: for (const hi of order) {
+      for (const lo of [...order].reverse()) {
+        if (hi === lo) continue;
+        const gap = ot(hi) - ot(lo);
+        if (gap <= hours.G + 1e-9) break;
+        for (const c of ['N', 'G', 'A'] as const) {
+          const h = hoursOf(c);
+          // Only moves that shrink the gap.
+          if (h <= 0 || h >= gap) continue;
+          for (let d = 0; d < D; d++) {
+            if (days[d].weekendLike || code(hi, d) !== c || isManual(hi, d)) continue;
+            unplace(hi, d);
+            if (canTake(lo, d, c)) {
+              place(lo, d, c);
+              moved = true;
+              break outer2;
+            }
+            place(hi, d, c);
+          }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  // 4) Top up owed hours with weekday day shifts, least-covered days first.
+  const coverage = (d: number) => cells.reduce((acc, row) => acc + (isWorkCode(row[d].code) ? 1 : 0), 0);
+  for (let round = 0; round < D; round++) {
+    let changed = false;
+    const order = names.map((_, p) => p).sort((a, b) => worked[a] - required[a] - (worked[b] - required[b]));
+    for (const p of order) {
+      if (required[p] - worked[p] < hours.G * 0.75) continue;
+      const candidates = days
+        .map((day, d) => ({ day, d }))
+        .filter(({ day, d }) => !day.weekendLike && day.requiredHours > 0 && canTake(p, d, 'G'))
+        .sort((a, b) => coverage(a.d) - coverage(b.d) || a.d - b.d);
+      if (candidates.length === 0) continue;
+      place(p, candidates[0].d, 'G');
+      changed = true;
+    }
+    if (!changed) break;
+  }
+
+  // Report.
+  const maxDev = wkMaxDev();
+  const weekendWithinOne = wkSlots === 0 || maxDev <= 1 + 1e-9;
+  if (!weekendWithinOne) {
+    warnings.push(
+      `Hafta sonu nöbetleri müsait günlere göre en fazla 1 gün farkla dağıtılamadı (en büyük sapma ${maxDev.toFixed(1)}); izin, rapor ve elle girilen hücreler nedeniyle. Liste yine oluşturuldu.`
+    );
+  }
+  names.forEach((name, p) => {
+    if (wkAvail[p] > 0 && wkDuties[p] === 0 && wkSlots > 0) {
+      warnings.push(`${name}: müsait hafta sonu günleri olduğu hâlde hafta sonu nöbeti yazılamadı (gece sonrası dinlenme ve elle girilen hücreler nedeniyle).`);
     }
   });
 
+  const summary: QuickSummaryRow[] = names.map((name, p) => {
+    const row = cells[p];
+    return {
+      name,
+      day: counts[p].G,
+      night: counts[p].N,
+      mid: counts[p].A,
+      leaveDays: row.filter((c) => c.code === 'Yİ' || c.code === 'NOT').length,
+      reportDays: row.filter((c) => c.code === 'R').length,
+      weekendDuties: wkDuties[p],
+      weekendAvailable: wkAvail[p],
+      weekendTarget: Math.round(wkTarget[p] * 10) / 10,
+      workedHours: Math.round(worked[p] * 10) / 10,
+      requiredHours: Math.round(required[p] * 10) / 10,
+      overtime: Math.round((worked[p] - required[p]) * 10) / 10,
+    };
+  });
+
   return {
-    input: { ...input, types },
+    settings: { ...settings },
     dates,
-    grid,
-    counts,
-    offTypeIndexes: offIdx,
-    nightTypeIndexes: nightIdx,
-    warnings: Array.from(new Set(warnings)).slice(0, 10),
+    days,
+    cells,
+    hours,
+    summary,
+    weekendWithinOne,
+    warnings: Array.from(new Set(warnings)).slice(0, 25),
     createdAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Applies hand edits made after generation and recomputes the summary
+ * (weekend targets stay from the last generation). Nothing else is reshuffled.
+ */
+export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): QuickListResult {
+  const names = r.settings.names;
+  const cells = r.cells.map((row, p) =>
+    row.map((c, d) => {
+      const m = manual[names[p]]?.[r.dates[d]];
+      if (m) return m;
+      return c.manual ? { code: '' as QuickCode } : c; // manual entry removed → empty until regenerated
+    })
+  );
+  const hoursOf = (c: QuickCode) => (c === 'G' ? r.hours.G : c === 'N' ? r.hours.N : c === 'A' ? r.hours.A : 0);
+  const warnings = r.warnings.filter((w) => !w.includes('gece sonrası olmasına rağmen'));
+  cells.forEach((row, p) =>
+    row.forEach((c, d) => {
+      if (c.code === 'N' && d + 1 < row.length && isWorkCode(row[d + 1].code)) {
+        warnings.unshift(`${names[p]}: ${fmt(r.dates[d + 1])} gece sonrası olmasına rağmen vardiya yazılmış; gece sonrası gün boş bırakılmalı.`);
+      }
+    })
+  );
+  const summary = r.summary.map((s, p) => {
+    const row = cells[p];
+    const worked = row.reduce((a, c) => a + hoursOf(c.code), 0);
+    const required = r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) ? 0 : day.requiredHours), 0);
+    return {
+      ...s,
+      day: row.filter((c) => c.code === 'G').length,
+      night: row.filter((c) => c.code === 'N').length,
+      mid: row.filter((c) => c.code === 'A').length,
+      leaveDays: row.filter((c) => c.code === 'Yİ' || c.code === 'NOT').length,
+      reportDays: row.filter((c) => c.code === 'R').length,
+      weekendDuties: row.filter((c, d) => r.days[d].weekendLike && isWorkCode(c.code)).length,
+      workedHours: Math.round(worked * 10) / 10,
+      requiredHours: Math.round(required * 10) / 10,
+      overtime: Math.round((worked - required) * 10) / 10,
+    };
+  });
+  return { ...r, cells, summary, warnings: Array.from(new Set(warnings)) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Formatting & exports                                                */
+/* ------------------------------------------------------------------ */
+
+function fmt(dateStr: string): string {
+  return dateStr.split('-').reverse().join('.');
 }
 
 export function formatQuickDate(dateStr: string): string {
@@ -198,14 +526,34 @@ export function weekdayShort(dateStr: string): string {
   return WEEKDAY_SHORT_TR[getWeekdayIndexFromDateStr(dateStr)];
 }
 
+export function cellText(c: QuickCell): string {
+  return c.code === 'NOT' ? c.note || 'Not' : QUICK_CODE_SHORT[c.code];
+}
+
+export function formatSigned(v: number): string {
+  return v > 0 ? `+${v}` : String(v);
+}
+
+const SUMMARY_HEAD = ['Gündüz', 'Gece', 'Ara', 'İzin', 'Rapor', 'H.sonu', 'Çalışılan saat', 'Zorunlu saat', 'Fazla çalışma'];
+
+function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
+  return [
+    String(s.day),
+    String(s.night),
+    r.settings.hasMid ? String(s.mid) : '-',
+    String(s.leaveDays),
+    String(s.reportDays),
+    String(s.weekendDuties),
+    String(s.workedHours),
+    String(s.requiredHours),
+    formatSigned(s.overtime),
+  ];
+}
+
 /** Tab-separated text: pastes straight into Excel, Google Sheets or a message. */
 export function quickListToTsv(r: QuickListResult): string {
-  const header = ['Ad Soyad', ...r.dates.map((d) => `${formatQuickDate(d)} ${weekdayShort(d)}`), ...r.input.types.map((t) => t.name)];
-  const rows = r.input.names.map((name, pi) => [
-    name,
-    ...r.grid[pi].map((ti) => (ti >= 0 ? r.input.types[ti].name : '')),
-    ...r.counts[pi].map(String),
-  ]);
+  const header = ['Ad Soyad', ...r.dates.map((d) => `${formatQuickDate(d)} ${weekdayShort(d)}`), ...SUMMARY_HEAD];
+  const rows = r.settings.names.map((name, p) => [name, ...r.cells[p].map(cellText), ...summaryValues(r, r.summary[p])]);
   return [header, ...rows].map((row) => row.join('\t')).join('\n');
 }
 
@@ -225,48 +573,46 @@ function esc(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-const TYPE_COLORS = ['#e0f2fe', '#ede9fe', '#fef3c7', '#dcfce7', '#fce7f3', '#e2e8f0'];
-
-export function quickTypeColor(r: QuickListResult, ti: number): string {
-  if (r.offTypeIndexes.includes(ti)) return '#f1f5f9';
-  if (r.nightTypeIndexes.includes(ti)) return '#ede9fe';
-  return TYPE_COLORS[ti % TYPE_COLORS.length];
+export function shiftLegend(r: QuickListResult): string {
+  const s = r.settings;
+  const parts = [
+    `G = Gündüz ${s.dayStart}–${s.dayEnd} (${r.hours.G} sa)`,
+    `N = Gece ${s.nightStart}–${s.nightEnd} (${r.hours.N} sa)`,
+  ];
+  if (s.hasMid) parts.push(`A = Ara ${s.midStart}–${s.midEnd} (${r.hours.A} sa)`);
+  parts.push('Nİ = Gece sonrası dinlenme');
+  return parts.join(' · ');
 }
 
 /** Standalone printable page (landscape A4); the browser's print dialog can save it as PDF. */
 export function quickListToPrintableHtml(r: QuickListResult, title: string): string {
   const head = r.dates
-    .map((d) => `<th>${esc(formatQuickDate(d))}<br><span>${esc(weekdayShort(d))}</span></th>`)
+    .map((d, i) => `<th class="${r.days[i].weekendLike ? 'wk' : ''}">${esc(formatQuickDate(d))}<br><span>${esc(weekdayShort(d))}</span></th>`)
     .join('');
-  const totals = r.input.types.map((t) => `<th>${esc(t.name)}</th>`).join('');
-  const body = r.input.names
-    .map((name, pi) => {
-      const cells = r.grid[pi]
-        .map((ti) => {
-          const t = ti >= 0 ? r.input.types[ti].name : '';
-          return `<td style="background:${quickTypeColor(r, ti)}">${esc(t.slice(0, 3))}</td>`;
-        })
+  const sumHead = SUMMARY_HEAD.map((h) => `<th class="sum">${esc(h)}</th>`).join('');
+  const body = r.settings.names
+    .map((name, p) => {
+      const cells = r.cells[p]
+        .map((c) => `<td style="background:${QUICK_CODE_COLOR[c.code].bg};color:${QUICK_CODE_COLOR[c.code].fg}">${esc(cellText(c))}</td>`)
         .join('');
-      const sums = r.counts[pi].map((c) => `<td class="sum">${c}</td>`).join('');
+      const sums = summaryValues(r, r.summary[p]).map((v) => `<td class="sum">${esc(v)}</td>`).join('');
       return `<tr><th class="name">${esc(name)}</th>${cells}${sums}</tr>`;
     })
     .join('');
-  const legend = r.input.types.map((t) => `<b>${esc(t.name.slice(0, 3))}</b> = ${esc(t.name)}`).join(' · ');
-  const range = `${r.dates[0].split('-').reverse().join('.')} – ${r.dates[r.dates.length - 1].split('-').reverse().join('.')}`;
   return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
-@page{size:A4 landscape;margin:10mm}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a;margin:16px}
-h1{font-size:16px;margin:0 0 4px}p{font-size:11px;color:#475569;margin:0 0 10px}
-table{border-collapse:collapse;font-size:9px;width:100%}
-th,td{border:1px solid #cbd5e1;padding:2px 3px;text-align:center}
-thead th{background:#f8fafc;font-weight:600}thead th span{font-weight:400;color:#64748b}
-th.name{text-align:left;white-space:nowrap;background:#fff}td.sum{font-weight:600;background:#f8fafc}
-.legend{margin-top:8px;font-size:10px;color:#334155}
+@page{size:A4 landscape;margin:8mm}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a;margin:12px}
+h1{font-size:15px;margin:0 0 4px}p{font-size:10px;color:#475569;margin:0 0 8px}
+table{border-collapse:collapse;font-size:8px;width:100%}
+th,td{border:1px solid #cbd5e1;padding:2px;text-align:center}
+thead th{background:#f8fafc;font-weight:600}thead th span{font-weight:400;color:#64748b}thead th.wk{background:#ffe4e6}
+th.name{text-align:left;white-space:nowrap;background:#fff}.sum{font-weight:600;background:#f8fafc}
+.legend{margin-top:6px;font-size:9px;color:#334155}
 </style></head><body>
-<h1>${esc(title)}</h1><p>${esc(range)} · ${r.input.names.length} kişi · Otomatik Vardiya ile hazırlandı</p>
-<table><thead><tr><th class="name">Ad Soyad</th>${head}${totals}</tr></thead><tbody>${body}</tbody></table>
-<div class="legend">${legend}</div>
+<h1>${esc(title)}</h1><p>${esc(fmt(r.dates[0]))} – ${esc(fmt(r.dates[r.dates.length - 1]))} · ${r.settings.names.length} kişi · Zorunlu saat: hafta içi günler × ${QUICK_DAILY_HOURS} saat (resmî tatil düşülür, izin ve rapor günleri sayılmaz)</p>
+<table><thead><tr><th class="name">Ad Soyad</th>${head}${sumHead}</tr></thead><tbody>${body}</tbody></table>
+<div class="legend">${esc(shiftLegend(r))}</div>
 <script>window.addEventListener('load',function(){setTimeout(function(){window.print()},150)})</script>
 </body></html>`;
 }
@@ -275,16 +621,13 @@ th.name{text-align:left;white-space:nowrap;background:#fff}td.sum{font-weight:60
 /* Optional import into a team (only after the manager confirms)       */
 /* ------------------------------------------------------------------ */
 
-
 export interface QuickImportPlan {
-  /** name -> existing member id or new member */
   memberIdByName: Record<string, string>;
   newMembers: TeamMember[];
-  /** quick type index -> team cell code ('' = left empty) */
-  codeByType: string[];
+  /** quick code -> team cell code */
+  codeMap: Record<QuickCode, string>;
   typeNotes: string[];
   monthKeys: string[];
-  cellCount: number;
 }
 
 export function planQuickListImport(r: QuickListResult, team: Team): QuickImportPlan {
@@ -292,7 +635,7 @@ export function planQuickListImport(r: QuickListResult, team: Team): QuickImport
   const memberIdByName: Record<string, string> = {};
   const newMembers: TeamMember[] = [];
   const stamp = Date.now();
-  r.input.names.forEach((name, i) => {
+  r.settings.names.forEach((name, i) => {
     const existing = byName.get(lower(name));
     if (existing) {
       memberIdByName[name] = existing.id;
@@ -305,24 +648,28 @@ export function planQuickListImport(r: QuickListResult, team: Team): QuickImport
 
   const shifts = team.rules.shifts;
   const typeNotes: string[] = [];
-  const codeByType = r.input.types.map((t, ti) => {
-    if (r.offTypeIndexes.includes(ti)) return '';
-    const key = lower(t.name);
-    const exact = shifts.find((s) => lower(s.name) === key || lower(s.code) === key);
-    if (exact) return exact.id;
-    const night = r.nightTypeIndexes.includes(ti);
-    const similar = shifts.find((s) => (night ? s.isNight : !s.isNight));
-    if (similar) {
-      typeNotes.push(`"${t.name}" ekipteki "${similar.name}" vardiyası olarak yazılacak.`);
-      return similar.id;
-    }
-    typeNotes.push(`"${t.name}" için ekipte uygun vardiya yok; bu günler boş bırakılacak.`);
-    return '';
-  });
+  const day = shifts.find((s) => !s.isNight && (s.category === 'day' || lower(s.name).includes('gündüz'))) ?? shifts.find((s) => !s.isNight);
+  const night = shifts.find((s) => s.isNight);
+  const mid =
+    shifts.find((s) => !s.isNight && s.id !== day?.id && /ara/.test(lower(s.name))) ?? shifts.find((s) => !s.isNight && s.id !== day?.id);
+  if (!day) typeNotes.push('Ekipte gündüz vardiyası yok; gündüz günleri boş bırakılacak.');
+  if (!night) typeNotes.push('Ekipte gece vardiyası yok; gece günleri boş bırakılacak.');
+  if (r.settings.hasMid && !mid) typeNotes.push(`Ekipte ara vardiya yok; ara günler "${day?.name ?? 'gündüz'}" olarak yazılacak.`);
+  if (r.cells.some((row) => row.some((c) => c.code === 'NOT'))) typeNotes.push('Not yazılan günler ekipte yıllık izin (Yİ) olarak işaretlenecek.');
 
+  const codeMap: Record<QuickCode, string> = {
+    '': '',
+    G: day?.id ?? '',
+    N: night?.id ?? '',
+    A: mid?.id ?? day?.id ?? '',
+    'Nİ': 'Nİ',
+    'Yİ': 'Yİ',
+    R: 'R',
+    B: 'B',
+    NOT: 'Yİ',
+  };
   const monthKeys = Array.from(new Set(r.dates.map((d) => d.slice(0, 7))));
-  const cellCount = r.input.names.length * r.dates.length;
-  return { memberIdByName, newMembers, codeByType, typeNotes, monthKeys, cellCount };
+  return { memberIdByName, newMembers, codeMap, typeNotes, monthKeys };
 }
 
 /** Writes the quick list into the team's monthly schedules (overwrites only those people/days). */
@@ -330,14 +677,15 @@ export function applyQuickListImport(r: QuickListResult, team: Team, plan: Quick
   const schedules: Record<string, MonthSchedule> = { ...team.schedules };
   r.dates.forEach((dateStr, di) => {
     const mk = dateStr.slice(0, 7);
-    const day = Number(dateStr.slice(8, 10));
+    const dayNum = Number(dateStr.slice(8, 10));
     const base = schedules[mk] ?? { cells: {}, overrides: {} };
     const cells = { ...base.cells };
-    r.input.names.forEach((name, pi) => {
+    r.settings.names.forEach((name, pi) => {
       const mid = plan.memberIdByName[name];
-      const ti = r.grid[pi][di];
-      const code = ti >= 0 ? plan.codeByType[ti] : '';
-      cells[mid] = { ...(cells[mid] ?? {}), [day]: { code, locked: false, source: 'manual' } };
+      const qc = r.cells[pi][di];
+      const code = plan.codeMap[qc.code];
+      const locked = Boolean(qc.manual) || ['Yİ', 'R', 'B'].includes(code);
+      cells[mid] = { ...(cells[mid] ?? {}), [dayNum]: { code, locked, source: 'manual' } };
     });
     schedules[mk] = { ...base, cells };
   });

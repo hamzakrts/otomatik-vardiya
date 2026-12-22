@@ -916,7 +916,7 @@ export default function App() {
       return;
     }
     const plan = planQuickListImport(result, currentTeam);
-    const matched = result.input.names.length - plan.newMembers.length;
+    const matched = result.settings.names.length - plan.newMembers.length;
     const lines = [
       `${result.dates.length} gün, ${plan.monthKeys.map(formatMonthLabel).join(', ')} çizelgesine yazılacak.`,
       `${matched} kişi ekipteki adla eşleşti${plan.newMembers.length ? `, ${plan.newMembers.length} yeni kişi ekip listesine eklenecek (${plan.newMembers.map((m) => m.name).join(', ')})` : ''}.`,
@@ -1794,7 +1794,7 @@ export default function App() {
             <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 no-print">
               <div className="flex-1 text-sm text-teal-950">
                 <span className="font-semibold">Aktarılmayı bekleyen hızlı liste var:</span>{' '}
-                {pendingQuickList.input.names.length} kişi, {pendingQuickList.dates.length} gün (
+                {pendingQuickList.settings.names.length} kişi, {pendingQuickList.dates.length} gün (
                 {pendingQuickList.dates[0].split('-').reverse().join('.')} –{' '}
                 {pendingQuickList.dates[pendingQuickList.dates.length - 1].split('-').reverse().join('.')}). Onaylamadan ekip tablosuna yazılmaz.
               </div>
