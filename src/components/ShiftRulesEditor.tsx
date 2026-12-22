@@ -283,25 +283,25 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
 
         <label className="block">
           <span className="text-xs font-medium text-slate-800 block mb-1">
-            Bir kişi en fazla kaç gün boş olabilir?
+            En fazla kaç gün boş kalınabilir?
           </span>
-          <select
-            value={rules.maxConsecutiveDaysOff}
-            onChange={(e) =>
-              onChange({ ...rules, maxConsecutiveDaysOff: Number(e.target.value) })
-            }
-            className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-          >
-            <option value={0}>Sınır yok</option>
-            <option value={1}>En fazla 1 gün (nöbet çıkışı dahil)</option>
-            <option value={2}>En fazla 2 gün (nöbet çıkışı dahil)</option>
-            <option value={3}>En fazla 3 gün (nöbet çıkışı dahil)</option>
-            <option value={4}>En fazla 4 gün (nöbet çıkışı dahil)</option>
-            <option value={5}>En fazla 5 gün (nöbet çıkışı dahil)</option>
-            <option value={6}>En fazla 6 gün (nöbet çıkışı dahil)</option>
-          </select>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={31}
+            placeholder="Sınırsız"
+            aria-label="Üst üste en fazla boş gün sayısı"
+            data-testid="max-days-off-input"
+            value={rules.maxConsecutiveDaysOff >= 1 ? rules.maxConsecutiveDaysOff : ''}
+            onChange={(e) => {
+              const v = Math.floor(Number(e.target.value));
+              onChange({ ...rules, maxConsecutiveDaysOff: Number.isFinite(v) && v >= 1 ? Math.min(31, v) : 0 });
+            }}
+            className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+          />
           <span className="text-[11px] text-slate-500 mt-1 block">
-            Nöbetten çıkılan gün (Nİ) dahil üst üste boş kalabilecek maksimum gün sayısıdır.
+            Nöbetten çıkılan gün (Nİ) dahil üst üste boş kalınabilecek en fazla gün sayısıdır. Boş bırakırsanız ya da 0 yazarsanız sınırsız sayılır.
           </span>
         </label>
 

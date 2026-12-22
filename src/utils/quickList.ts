@@ -71,6 +71,8 @@ export interface QuickSettings {
    * A nöbet is a night shift or any shift followed by a free day.
    */
   maxAlternate?: number | null;
+  /** "En fazla kaç gün boş kalınabilir?" (Nİ dahil, üst üste) — 0 or empty = no limit */
+  maxDaysOff?: number | null;
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -99,6 +101,22 @@ export interface QuickSummaryRow {
   requiredHours: number;
   /** workedHours - requiredHours (positive = fazla çalışma) */
   overtime: number;
+  /** Nöbet days (night shifts and shifts followed by a free day) */
+  duty: number;
+  /** Other work days (mesai) */
+  mesai: number;
+  /** Nöbets that come two days after another nöbet (günaşırı) */
+  alternate: number;
+  /** Set when this person's nöbet/mesai mix is far from the others */
+  balanceNote?: string;
+}
+
+export interface QuickBalance {
+  dutySpread: number;
+  mesaiSpread: number;
+  alternateSpread: number;
+  /** People with more free days in a row than the limit */
+  offViolations: number;
 }
 
 export interface QuickListResult {
@@ -111,6 +129,7 @@ export interface QuickListResult {
   hours: Record<string, number>;
   summary: QuickSummaryRow[];
   weekendWithinOne: boolean;
+  balance?: QuickBalance;
   warnings: string[];
   createdAt: string;
 }
@@ -245,6 +264,123 @@ export function alternateWarnings(settings: QuickSettings, cells: QuickCell[][],
     }
   });
   return out;
+}
+
+/** Codes that are not the generator's choice (izin, rapor, not, boş): they end a free-day run. */
+const UNAVAILABLE: QuickCode[] = ['Yİ', 'R', 'NOT', 'B'];
+
+interface PersonMix {
+  duty: number[];
+  mesai: number[];
+  alternate: number[];
+  avail: number[];
+  dutyTarget: number[];
+  mesaiTarget: number[];
+}
+
+/** Nöbet / mesai / günaşırı counts per person and their fair share by available days. */
+export function personMix(settings: QuickSettings, cells: QuickCell[][]): PersonMix {
+  const byId = new Map(settings.shifts.map((s) => [s.id, s]));
+  const duty: number[] = [];
+  const mesai: number[] = [];
+  const alternate: number[] = [];
+  const avail: number[] = [];
+  cells.forEach((row) => {
+    let du = 0;
+    let me = 0;
+    let al = 0;
+    let av = 0;
+    row.forEach((c, d) => {
+      if (!UNAVAILABLE.includes(c.code)) av++;
+      const sh = byId.get(c.code);
+      if (!sh) return;
+      if (isDutyShift(sh)) {
+        du++;
+        if (d >= 2 && isDutyShift(byId.get(row[d - 2].code))) al++;
+      } else me++;
+    });
+    duty.push(du);
+    mesai.push(me);
+    alternate.push(al);
+    avail.push(av);
+  });
+  const share = (arr: number[]) => {
+    const total = arr.reduce((a, b) => a + b, 0);
+    const sumAv = avail.reduce((a, b) => a + b, 0);
+    return avail.map((a) => (sumAv > 0 ? (total * a) / sumAv : 0));
+  };
+  return { duty, mesai, alternate, avail, dutyTarget: share(duty), mesaiTarget: share(mesai) };
+}
+
+const spreadOf = (arr: number[]) => (arr.length ? Math.max(...arr) - Math.min(...arr) : 0);
+
+/** Free-day runs (boş + Nİ) longer than the limit. */
+export function offRunWarnings(settings: QuickSettings, cells: QuickCell[][], dates: string[]): string[] {
+  const limit = alternateLimit(settings.maxDaysOff);
+  if (!Number.isFinite(limit)) return [];
+  const out: string[] = [];
+  settings.names.forEach((name, p) => {
+    let start = -1;
+    const flush = (end: number) => {
+      if (start >= 0 && end - start > limit) {
+        out.push(`${name}: ${fmt(dates[start])} – ${fmt(dates[end - 1])} arası ${end - start} gün üst üste boş (sınır ${limit} gün); kişi sayıları, kurallar ya da elle girilen hücreler nedeniyle tutturulamadı.`);
+      }
+      start = -1;
+    };
+    cells[p].forEach((c, d) => {
+      if (c.code === '' || c.code === 'Nİ') {
+        if (start < 0) start = d;
+      } else flush(d);
+    });
+    flush(cells[p].length);
+  });
+  return out;
+}
+
+/** Spreads plus warnings when nöbet, mesai or günaşırı counts differ by more than one. */
+export function balanceReport(settings: QuickSettings, cells: QuickCell[][], dates: string[]) {
+  const mix = personMix(settings, cells);
+  const idx = settings.names.map((_, p) => p).filter((p) => mix.avail[p] > 0);
+  const dutyDev = idx.map((p) => mix.duty[p] - mix.dutyTarget[p]);
+  const mesaiDev = idx.map((p) => mix.mesai[p] - mix.mesaiTarget[p]);
+  const alt = idx.map((p) => mix.alternate[p]);
+  const warnings: string[] = [];
+  const notes: Record<number, string> = {};
+  const extremes = (arr: number[], label: (p: number) => string) => {
+    const hi = idx[arr.indexOf(Math.max(...arr))];
+    const lo = idx[arr.indexOf(Math.min(...arr))];
+    return `en çok ${label(hi)}, en az ${label(lo)}`;
+  };
+  const name = (p: number) => settings.names[p];
+  if (idx.length > 1 && spreadOf(dutyDev) > 1.5) {
+    warnings.push(`Nöbet sayıları müsait günlere göre en fazla 1 farkla dağıtılamadı: ${extremes(dutyDev, (p) => `${name(p)} (${mix.duty[p]})`)}.`);
+  }
+  if (idx.length > 1 && spreadOf(alt) > 1) {
+    warnings.push(`Günaşırı nöbet adedi farkı 1'i aşıyor: ${extremes(alt, (p) => `${name(p)} (${mix.alternate[p]})`)}.`);
+  }
+  if (idx.length > 1 && spreadOf(mesaiDev) > 1.5) {
+    warnings.push(`Mesai sayıları müsait günlere göre en fazla 1 farkla dağıtılamadı: ${extremes(mesaiDev, (p) => `${name(p)} (${mix.mesai[p]})`)}.`);
+  }
+  idx.forEach((p) => {
+    const dd = mix.duty[p] - mix.dutyTarget[p];
+    const md = mix.mesai[p] - mix.mesaiTarget[p];
+    if (Math.abs(dd) > 1.5 || Math.abs(md) > 2) {
+      notes[p] = `${mix.duty[p]} nöbet + ${mix.mesai[p]} mesai (beklenen yaklaşık ${Math.round(mix.dutyTarget[p])} nöbet + ${Math.round(mix.mesaiTarget[p])} mesai)`;
+      warnings.push(`${name(p)}: ${notes[p]}; izin, rapor, kurallar ya da elle girilen hücreler nedeniyle dengelenemedi.`);
+    }
+  });
+  const offWarn = offRunWarnings(settings, cells, dates);
+  return {
+    mix,
+    notes,
+    warnings: [...warnings, ...offWarn],
+    balance: {
+      dutySpread: spreadOf(idx.map((p) => mix.duty[p])),
+      mesaiSpread: spreadOf(idx.map((p) => mix.mesai[p])),
+      alternateSpread: spreadOf(alt),
+      offViolations: offWarn.length,
+    } as QuickBalance,
+  };
 }
 
 export function nextDayText(shifts: QuickShift[], rule: QuickNextDay): string {
@@ -419,6 +555,7 @@ export function validateQuickSettings(s: QuickSettings): string | null {
     }
     if (sh.nextDay !== 'auto' && sh.nextDay !== 'off' && !ids.has(sh.nextDay)) return `${sh.label} için sonraki gün kuralı geçersiz.`;
   }
+  if (s.maxDaysOff != null && (!Number.isFinite(s.maxDaysOff) || s.maxDaysOff < 0)) return 'Boş gün sınırı geçersiz.';
   if (s.shifts.every((x) => x.count === 0 && !x.weekendCount)) return 'En az bir vardiyada kişi sayısı 1 veya daha fazla olmalı.';
   return null;
 }
@@ -591,9 +728,32 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   };
 
   const progressOf = (d: number) => (d + 1) / D;
+  const limitOff = alternateLimit(settings.maxDaysOff);
   const weightOf = (c: QuickCode) => {
-    const s = byId.get(c);
-    return s?.kind === 'night' ? 25 : s?.kind === 'mid' ? 20 : 3;
+    const sh = byId.get(c);
+    return sh?.kind === 'night' ? 25 : sh?.kind === 'mid' ? 20 : 3;
+  };
+  const isDutyCode = (c: QuickCode) => isDutyShift(byId.get(c));
+  const dutyCount = names.map(() => 0);
+  const mesaiCount = names.map(() => 0);
+  const recount = () => {
+    for (let p = 0; p < n; p++) {
+      dutyCount[p] = 0;
+      mesaiCount[p] = 0;
+      for (let d = 0; d < D; d++) {
+        const c = cells[p][d].code;
+        if (!isWork(c)) continue;
+        if (isDutyCode(c)) dutyCount[p]++;
+        else mesaiCount[p]++;
+      }
+    }
+  };
+  recount();
+  /** Free days (boş or Nİ) right before day d. */
+  const offBefore = (p: number, d: number) => {
+    let k = 0;
+    for (let x = d - 1; x >= 0 && (cells[p][x].code === '' || cells[p][x].code === 'Nİ'); x--) k++;
+    return k;
   };
   const score = (p: number, d: number, c: QuickCode) => {
     const day = days[d];
@@ -605,6 +765,16 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     // Stay close to owed hours along the way.
     s += (worked[p] - required[p] * progressOf(d)) * 2;
     s += counts[p][c] * weightOf(c);
+    if (isDutyCode(c)) {
+      s += dutyCount[p] * 15;
+      // Keep nöbets apart: günaşırı (2 days) costs most, 3 days a little.
+      if (isDutyAt(p, d - 2) || isDutyAt(p, d + 2)) s += 350;
+      if (isDutyAt(p, d - 3) || isDutyAt(p, d + 3)) s += 40;
+    } else {
+      s += mesaiCount[p] * 4;
+    }
+    // Someone at the free-day limit should work today.
+    if (Number.isFinite(limitOff) && offBefore(p, d) >= limitOff) s -= 3000;
     return s + ((p + d) % n) * 0.01;
   };
 
@@ -627,6 +797,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
         }
         pool.sort((a, b) => score(a, d, sh.id) - score(b, d, sh.id));
         place(pool[0], d, sh.id);
+        recount();
         have += 1;
       }
     }
@@ -671,35 +842,154 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     if (!moved) break;
   }
 
-  // 3) Even out overtime: move weekday shifts from the most to the least overworked person.
-  const minHours = Math.min(...shifts.map((s) => hoursOf(s.id)).filter((h) => h > 0), QUICK_DAILY_HOURS);
-  const ot = (p: number) => worked[p] - required[p];
-  for (let iter = 0; iter < 800; iter++) {
-    const order = names.map((_, p) => p).sort((a, b) => ot(b) - ot(a));
-    let moved = false;
-    outer2: for (const hi of order) {
-      for (const lo of [...order].reverse()) {
-        if (hi === lo) continue;
-        const gap = ot(hi) - ot(lo);
-        if (gap <= minHours + 1e-9) break;
-        for (const sh of shifts) {
-          const h = chainHours(sh.id);
-          // Only moves that shrink the gap.
-          if (h <= 0 || h >= gap) continue;
-          for (let d = 0; d < D; d++) {
-            if (days[d].weekendLike || code(hi, d) !== sh.id || !movable(hi, d)) continue;
-            unplace(hi, d);
-            if (canTake(lo, d, sh.id)) {
-              place(lo, d, sh.id);
-              moved = true;
-              break outer2;
-            }
-            place(hi, d, sh.id);
+  // 3) Local search over one objective: nöbet / mesai / günaşırı counts within one of each
+  //    other, nöbets spread apart, weekend balance kept, overtime evened out, free-day limit.
+  const availDays = names.map((_, p) => days.reduce((a, _d, d) => a + (UNAVAILABLE.includes(code(p, d)) ? 0 : 1), 0));
+  const sumAvailDays = availDays.reduce((a, b) => a + b, 0);
+  const active = names.map((_, p) => p).filter((p) => availDays[p] > 0);
+  const st = names.map(() => ({ duty: 0, mesai: 0, alt: 0, close: 0, off: 0 }));
+  const personStats = (p: number) => {
+    let duty = 0;
+    let mesai = 0;
+    let alt = 0;
+    let close = 0;
+    let off = 0;
+    let lastDuty = -100;
+    let run = 0;
+    const row = cells[p];
+    for (let d = 0; d < D; d++) {
+      const c = row[d].code;
+      if (c === '' || c === 'Nİ') {
+        run++;
+        if (run > limitOff) off++;
+      } else run = 0;
+      if (!isWork(c)) continue;
+      if (isDutyCode(c)) {
+        duty++;
+        const gap = d - lastDuty;
+        if (gap === 2) alt++;
+        else if (gap === 3) close += 2;
+        else if (gap === 4) close += 1;
+        lastDuty = d;
+      } else mesai++;
+    }
+    st[p] = { duty, mesai, alt, close, off };
+  };
+  for (let p = 0; p < n; p++) personStats(p);
+  const totalDuty = () => st.reduce((a, x) => a + x.duty, 0);
+  const totalMesai = () => st.reduce((a, x) => a + x.mesai, 0);
+  const objective = () => {
+    if (active.length === 0) return 0;
+    const tD = totalDuty();
+    const tM = totalMesai();
+    let dMin = Infinity, dMax = -Infinity, mMin = Infinity, mMax = -Infinity, aMin = Infinity, aMax = -Infinity;
+    let rMin = Infinity, rMax = -Infinity, wkDev = 0, sumAlt = 0, sumClose = 0, sumOff = 0, otSum = 0;
+    for (const p of active) {
+      const x = st[p];
+      const dd = x.duty - (tD * availDays[p]) / sumAvailDays;
+      const md = x.mesai - (tM * availDays[p]) / sumAvailDays;
+      dMin = Math.min(dMin, dd); dMax = Math.max(dMax, dd);
+      mMin = Math.min(mMin, md); mMax = Math.max(mMax, md);
+      aMin = Math.min(aMin, x.alt); aMax = Math.max(aMax, x.alt);
+      const w = x.duty + x.mesai;
+      if (w > 0) { const r = x.duty / w; rMin = Math.min(rMin, r); rMax = Math.max(rMax, r); }
+      if (wkAvail[p] > 0) wkDev = Math.max(wkDev, Math.abs(wkDuties[p] - wkTarget[p]));
+      sumAlt += x.alt; sumClose += x.close; sumOff += x.off;
+      otSum += worked[p] - required[p];
+    }
+    const otMean = otSum / active.length;
+    let otDev = 0;
+    for (const p of active) otDev += Math.abs(worked[p] - required[p] - otMean);
+    const ex = (v: number) => Math.max(0, v - 1 - 1e-9);
+    return (
+      1000 * ex(wkDev) +
+      900 * ex(dMax - dMin) + 300 * (dMax - dMin) +
+      900 * ex(aMax - aMin) + 150 * (aMax - aMin) +
+      500 * ex(mMax - mMin) + 100 * (mMax - mMin) +
+      (rMax > rMin ? 200 * (rMax - rMin) : 0) +
+      60 * sumAlt + 8 * sumClose +
+      (Number.isFinite(limitOff) ? 1500 * sumOff : 0) +
+      12 * otDev
+    );
+  };
+
+  const started = Date.now();
+  const budgetMs = 1500;
+  let best = objective();
+  const tryMove = (apply: () => boolean, revert: () => void, who: number[]): boolean => {
+    const saved = who.map((p) => st[p]);
+    if (!apply()) return false;
+    who.forEach(personStats);
+    const val = objective();
+    if (val < best - 1e-6) {
+      best = val;
+      return true;
+    }
+    revert();
+    who.forEach((p, i) => (st[p] = saved[i]));
+    return false;
+  };
+  for (let sweep = 0; sweep < 60 && Date.now() - started < budgetMs; sweep++) {
+    let improved = false;
+    for (let d = 0; d < D && Date.now() - started < budgetMs; d++) {
+      for (let p = 0; p < n; p++) {
+        if (!movable(p, d)) continue;
+        const c = code(p, d);
+        for (let q = 0; q < n; q++) {
+          if (q === p || !movable(p, d) || code(p, d) !== c) continue;
+          const cq = code(q, d);
+          if (cq === '') {
+            // Hand the shift to someone free that day.
+            if (!canTake(q, d, c)) continue;
+            const ok = tryMove(
+              () => {
+                unplace(p, d);
+                if (!canTake(q, d, c)) {
+                  place(p, d, c);
+                  return false;
+                }
+                place(q, d, c);
+                return true;
+              },
+              () => {
+                unplace(q, d);
+                place(p, d, c);
+              },
+              [p, q]
+            );
+            if (ok) improved = true;
+          } else if (isWork(cq) && cq !== c && movable(q, d) && isDutyCode(cq) !== isDutyCode(c)) {
+            // Swap a nöbet and a mesai between two people on the same day.
+            const ok = tryMove(
+              () => {
+                unplace(p, d);
+                unplace(q, d);
+                if (canTake(p, d, cq) && canTake(q, d, c)) {
+                  place(p, d, cq);
+                  if (canTake(q, d, c)) {
+                    place(q, d, c);
+                    return true;
+                  }
+                  unplace(p, d);
+                }
+                place(p, d, c);
+                place(q, d, cq);
+                return false;
+              },
+              () => {
+                unplace(p, d);
+                unplace(q, d);
+                place(p, d, c);
+                place(q, d, cq);
+              },
+              [p, q]
+            );
+            if (ok) improved = true;
           }
         }
       }
     }
-    if (!moved) break;
+    if (!improved) break;
   }
 
   // Report.
@@ -717,6 +1007,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   });
 
   warnings.push(...alternateWarnings(settings, cells, dates));
+  const report = balanceReport(settings, cells, dates);
+  warnings.push(...report.warnings);
 
   const result: QuickListResult = {
     settings: { ...settings },
@@ -726,7 +1018,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     hours,
     summary: [],
     weekendWithinOne,
-    warnings: Array.from(new Set(warnings)).slice(0, 25),
+    balance: report.balance,
+    warnings: Array.from(new Set(warnings)).slice(0, 30),
     createdAt: new Date().toISOString(),
   };
   result.summary = buildSummary(result, required, wkAvail, wkTarget);
@@ -735,6 +1028,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
 
 function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[], wkTarget?: number[]): QuickSummaryRow[] {
   const ids = r.settings.shifts.map((s) => s.id);
+  const report = balanceReport(r.settings, r.cells, r.dates);
   return r.settings.names.map((name, p) => {
     const row = r.cells[p];
     const counts = Object.fromEntries(ids.map((id) => [id, row.filter((c) => c.code === id).length])) as Record<string, number>;
@@ -752,6 +1046,10 @@ function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[
       workedHours: Math.round(worked * 10) / 10,
       requiredHours: Math.round(req * 10) / 10,
       overtime: Math.round((worked - req) * 10) / 10,
+      duty: report.mix.duty[p],
+      mesai: report.mix.mesai[p],
+      alternate: report.mix.alternate[p],
+      balanceNote: report.notes[p],
     };
   });
 }
@@ -782,6 +1080,7 @@ function ruleViolations(r: QuickListResult, cells: QuickCell[][]): string[] {
 
 const RULE_WARNING = /sonrası (boş gün|".+") (olmalı|gerekiyor)/;
 const ALT_WARNING = /arka arkaya \d+ günaşırı nöbet var/;
+const BALANCE_WARNING = /(en fazla 1 farkla dağıtılamadı|Günaşırı nöbet adedi farkı|nöbet \+ \d+ mesai|gün üst üste boş)/;
 
 /**
  * Applies hand edits made after generation and recomputes the summary
@@ -798,10 +1097,13 @@ export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): 
   );
   const next: QuickListResult = { ...r, cells };
   next.summary = buildSummary(next);
+  const report = balanceReport(r.settings, cells, r.dates);
+  next.balance = report.balance;
   const warnings = [
     ...ruleViolations(r, cells),
     ...alternateWarnings(r.settings, cells, r.dates),
-    ...r.warnings.filter((w) => !RULE_WARNING.test(w) && !ALT_WARNING.test(w)),
+    ...report.warnings,
+    ...r.warnings.filter((w) => !RULE_WARNING.test(w) && !ALT_WARNING.test(w) && !BALANCE_WARNING.test(w)),
   ];
   return { ...next, warnings: Array.from(new Set(warnings)) };
 }
@@ -828,12 +1130,15 @@ export function formatSigned(v: number): string {
 }
 
 export function summaryHead(r: QuickListResult): string[] {
-  return [...r.settings.shifts.map((s) => s.label), 'İzin', 'Rapor', 'H.sonu', 'Çalışılan saat', 'Zorunlu saat', 'Fazla çalışma'];
+  return [...r.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu', 'Çalışılan saat', 'Zorunlu saat', 'Fazla çalışma'];
 }
 
 export function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
   return [
     ...r.settings.shifts.map((sh) => String(s.counts[sh.id] ?? 0)),
+    String(s.duty ?? 0),
+    String(s.mesai ?? 0),
+    String(s.alternate ?? 0),
     String(s.leaveDays),
     String(s.reportDays),
     String(s.weekendDuties),

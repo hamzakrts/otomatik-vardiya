@@ -98,6 +98,8 @@ interface Draft {
   prevLastFromHistory: boolean;
   /** "En fazla kaç gün arka arkaya günaşırı nöbet tutulacak?" — null = Sınırsız */
   maxAlternate: number | null;
+  /** Üst üste en fazla boş gün (Nİ dahil); null = sınırsız */
+  maxDaysOff: number | null;
   /** Kısa ad / etiket per code (display and exports only; rules use the shift id) */
   shortNames: QuickShortNames;
   title: string;
@@ -125,6 +127,7 @@ function defaultDraft(): Draft {
     prevLast: {},
     prevLastFromHistory: false,
     maxAlternate: null,
+    maxDaysOff: null,
     shortNames: {},
     title: 'Vardiya Listesi',
     manual: {},
@@ -165,6 +168,7 @@ function loadDraft(): Draft {
       if (!parsed.prevLast || typeof parsed.prevLast !== 'object') parsed.prevLast = {};
       if (!parsed.shortNames || typeof parsed.shortNames !== 'object') parsed.shortNames = {};
       if (typeof parsed.maxAlternate !== 'number' || !(parsed.maxAlternate >= 1)) parsed.maxAlternate = null;
+      if (typeof parsed.maxDaysOff !== 'number' || !(parsed.maxDaysOff >= 1)) parsed.maxDaysOff = null;
       const fixed = periodFromStart(parsed.period, parsed.startDate || currentMonthRange().start);
       parsed.startDate = fixed.start;
       parsed.endDate = fixed.end;
@@ -229,8 +233,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       shifts: draft.shifts,
       prevLast,
       maxAlternate: draft.maxAlternate,
+      maxDaysOff: draft.maxDaysOff,
     };
-  }, [names, draft.period, draft.prevLast, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate]);
+  }, [names, draft.period, draft.prevLast, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff]);
   const settingsKey = JSON.stringify(settings);
 
   // A generated list only stays on screen while its settings are unchanged.
@@ -345,7 +350,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
     const sampleDates = listDates(r.start, r.end);
     const shifts = sampleShifts();
     const manual = sampleManual(SAMPLE_NAMES, sampleDates);
-    const s: QuickSettings = { names: SAMPLE_NAMES, startDate: r.start, endDate: r.end, period: 'month', shifts, prevLast: {}, maxAlternate: null };
+    const s: QuickSettings = { names: SAMPLE_NAMES, startDate: r.start, endDate: r.end, period: 'month', shifts, prevLast: {}, maxAlternate: null, maxDaysOff: null };
     const res = generateQuickList(s, manual);
     rememberQuickList(res);
     setDraft({
@@ -357,6 +362,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       shifts,
       title: 'Örnek Vardiya Listesi',
       shortNames: {},
+      maxDaysOff: null,
       manual,
       matrixShown: true,
       result: res,
@@ -683,7 +689,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const editingCell = editing ? draft.manual[editing.name]?.[editing.date] : undefined;
   const editingDay = editing ? dayInfo(editing.date) : null;
-  const summaryCols = result ? [...result.settings.shifts.map((s) => s.label), 'İzin', 'Rapor', 'H.sonu', 'Çalışılan', 'Zorunlu', 'Fazla çalışma'] : [];
+  const summaryCols = result
+    ? [...result.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu', 'Çalışılan', 'Zorunlu', 'Fazla çalışma']
+    : [];
 
   return (
     <div className="w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-5 overflow-x-hidden">
@@ -988,6 +996,29 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
             className={`${fieldCls} font-mono sm:max-w-[10rem]`}
             data-testid="quick-max-alternate"
             aria-label="Arka arkaya en fazla günaşırı nöbet sayısı"
+          />
+        </label>
+
+        <label className="block sm:max-w-md">
+          <span className="text-sm font-medium text-slate-800">En fazla kaç gün boş kalınabilir?</span>
+          <span className="block text-xs text-slate-500 mb-1">
+            Nöbet izni / çıkışı dahil üst üste boş kalınabilecek en fazla gün. Boş bırakırsanız ya da 0 yazarsanız sınırsız sayılır;
+            kişi sayıları yetmezse liste yine oluşturulur ve uyarı gösterilir.
+          </span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={31}
+            placeholder="Sınırsız"
+            value={draft.maxDaysOff ?? ''}
+            onChange={(e) => {
+              const v = Math.floor(Number(e.target.value));
+              set('maxDaysOff', Number.isFinite(v) && v >= 1 ? Math.min(31, v) : null);
+            }}
+            className={`${fieldCls} font-mono sm:max-w-[10rem]`}
+            data-testid="quick-max-days-off"
+            aria-label="Üst üste en fazla boş gün sayısı"
           />
         </label>
 
@@ -1301,6 +1332,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                         <>
                           {[
                             ...result.settings.shifts.map((sh) => s.counts[sh.id] ?? 0),
+                            s.duty ?? 0,
+                            s.mesai ?? 0,
+                            s.alternate ?? 0,
                             s.leaveDays,
                             s.reportDays,
                             s.weekendDuties,
@@ -1341,17 +1375,41 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
           {/* Overtime summary that also reads well on a phone */}
           {result && (
             <div className="px-4 sm:px-6 py-4 border-t border-slate-100">
-              <h3 className="text-sm font-semibold text-slate-900 mb-2">Fazla çalışma özeti</h3>
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">Kişi başı özet</h3>
+              {result.balance && (
+                <p className="text-xs text-slate-600 mb-2" data-testid="quick-balance">
+                  Kişiler arası fark: nöbet <b className={result.balance.dutySpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.dutySpread}</b>
+                  {' · '}mesai <b className={result.balance.mesaiSpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.mesaiSpread}</b>
+                  {' · '}günaşırı <b className={result.balance.alternateSpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.alternateSpread}</b>
+                  {result.balance.offViolations > 0 && <> · boş gün sınırı aşımı <b className="text-amber-800">{result.balance.offViolations}</b></>}
+                  <span className="text-slate-500"> (izinli ya da raporlu kişiler müsait günlerine göre değerlendirilir)</span>
+                </p>
+              )}
               <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                 {result.summary.map((s) => (
-                  <li key={s.name} className="flex items-center justify-between gap-2 text-xs border border-slate-100 rounded-lg px-3 py-1.5 min-w-0">
-                    <span className="truncate text-slate-800 font-medium">{s.name}</span>
-                    <span className="shrink-0 font-mono tabular-nums text-slate-600">
-                      {s.workedHours} / {s.requiredHours} sa ·{' '}
-                      <b className={s.overtime > 0 ? 'text-amber-800' : s.overtime < 0 ? 'text-rose-700' : 'text-emerald-700'}>
-                        {formatSigned(s.overtime)} sa
-                      </b>
-                    </span>
+                  <li
+                    key={s.name}
+                    className={`text-xs border rounded-lg px-3 py-1.5 min-w-0 ${s.balanceNote ? 'border-amber-300 bg-amber-50/60' : 'border-slate-100'}`}
+                    data-person-summary={s.name}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-slate-800 font-medium">{s.name}</span>
+                      <span className="shrink-0 font-mono tabular-nums text-slate-600">
+                        {s.workedHours} / {s.requiredHours} sa ·{' '}
+                        <b className={s.overtime > 0 ? 'text-amber-800' : s.overtime < 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                          {formatSigned(s.overtime)} sa
+                        </b>
+                      </span>
+                    </div>
+                    <div className="font-mono tabular-nums text-slate-500">
+                      {s.duty ?? 0} nöbet · {s.mesai ?? 0} mesai · {s.alternate ?? 0} günaşırı
+                    </div>
+                    {s.balanceNote && (
+                      <div className="text-amber-800 flex items-start gap-1">
+                        <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
+                        Dengesiz: {s.balanceNote}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
