@@ -119,7 +119,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               </span>
               <span>·</span>
               <span>
-                <strong className="font-mono text-amber-800">Yİ</strong> Yıllık İzin ({team.rules.annualLeaveHoursPerDay}s)
+                <strong className="font-mono text-amber-800">Yİ</strong> Yıllık İzin (hafta içi {team.rules.annualLeaveHoursPerDay}s, h.sonu/tatil 0s)
               </span>
               <span>·</span>
               <span>

@@ -275,8 +275,8 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
         desc: `${s.hours}s`,
       })),
       { code: 'Nİ', label: 'Nİ · Nöbet İzni', desc: 'Dinlenme' },
-      { code: 'Yİ', label: 'Yİ · Yıllık İzin', desc: `${team.rules.annualLeaveHoursPerDay}s` },
-      { code: 'R', label: 'R · Rapor', desc: `${team.rules.annualLeaveHoursPerDay}s` },
+      { code: 'Yİ', label: 'Yİ · Yıllık İzin', desc: `hafta içi ${team.rules.annualLeaveHoursPerDay}s · h.sonu/tatil 0s` },
+      { code: 'R', label: 'R · Rapor', desc: `hafta içi ${team.rules.annualLeaveHoursPerDay}s · h.sonu/tatil 0s` },
       { code: 'B', label: 'B · Boşluk / Diğer', desc: '0s · Kilitli' },
       { code: '', label: 'Temizle', desc: 'Boş bırak' },
     ];
@@ -452,7 +452,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
           </span>
           <span aria-hidden="true" className="text-slate-300">·</span>
           <span>
-            <strong className="font-mono text-amber-800">Yİ</strong> Yıllık İzin ({team.rules.annualLeaveHoursPerDay}s)
+            <strong className="font-mono text-amber-800">Yİ</strong> Yıllık İzin (hafta içi {team.rules.annualLeaveHoursPerDay}s, h.sonu/tatil 0s)
           </span>
           <span aria-hidden="true" className="text-slate-300">·</span>
           <span>

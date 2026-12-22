@@ -114,7 +114,7 @@ export function downloadPrintableScheduleHtml(
   const legendItems = [
     ...team.rules.shifts.map((s) => `<strong>${escapeHtml(teamShortName(s.id, team.rules.shifts, team.rules.shortNames) || '(boş hücre)')}</strong> ${escapeHtml(s.name)} (${s.hours}s)`),
     `<strong>Nİ</strong> Dinlenme`,
-    `<strong>Yİ</strong> Yıllık İzin (${team.rules.annualLeaveHoursPerDay}s)`,
+    `<strong>Yİ</strong> Yıllık İzin (hafta içi ${team.rules.annualLeaveHoursPerDay}s, h.sonu/tatil 0s)`,
     `<strong>B</strong> Boşluk (0s)`,
     ...(workAreas.length > 1
       ? [

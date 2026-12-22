@@ -294,13 +294,21 @@ export function getWeekdayIndexFromDateStr(dateStr: string): number {
 }
 
 /** Computes monthly mandatory work hours and equivalent workdays (deducting official holidays and per-day administrative leave hours) */
+/** Owed hours of a full weekday and of an arife (half day), shared by Hızlı Liste and the team. */
+export const FULL_DAY_OWED_HOURS = 8;
+export const HALF_DAY_OWED_HOURS = 5;
+
 /**
  * Owed hours of one day, the same rule as Hızlı Liste: weekdays 8 h, half days 5 h,
  * weekends and holidays 0, idari izin hours taken off.
+ *
+ * It is also what a day of yıllık izin or rapor is worth: leave on a weekday takes its
+ * owed hours off the plan, leave on a Saturday, Sunday or resmî tatil is 0 h (an empty
+ * day), never an extra +8 h, so it is neither added to the hours nor taken off twice.
  */
 export function dayOwedHours(d: CalendarDay): number {
   if (d.isWeekend) return 0;
-  const baseHours = d.isHalfDay ? 5 : 8;
+  const baseHours = d.isHalfDay ? HALF_DAY_OWED_HOURS : FULL_DAY_OWED_HOURS;
   if (d.isAdminLeave) return Math.max(0, baseHours - Math.max(0, d.adminLeaveHours ?? 8));
   return d.isHoliday ? 0 : baseHours;
 }
@@ -311,15 +319,7 @@ export function computeMonthlyWorkHours(calendarDays: CalendarDay[]): {
 } {
   let mandatoryHours = 0;
   for (const d of calendarDays) {
-    if (d.isWeekend) continue;
-    const baseHours = d.isHalfDay ? 5 : 8;
-    if (d.isAdminLeave) {
-      const leaveHrs = Math.max(0, d.adminLeaveHours ?? 8);
-      mandatoryHours += Math.max(0, baseHours - leaveHrs);
-      continue;
-    }
-    if (d.isHoliday) continue;
-    mandatoryHours += baseHours;
+    mandatoryHours += dayOwedHours(d);
   }
   const roundedHours = Math.round(mandatoryHours * 10) / 10;
   return {

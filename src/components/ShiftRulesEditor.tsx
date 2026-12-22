@@ -446,7 +446,7 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
             ))}
           </div>
           <span className="text-[11px] text-slate-600 block">
-            Fazla mesai = çalışılan − zorunlu saat; yıllık izin ve rapor {rules.annualLeaveHoursPerDay} saat sayılır. Dağıtım kişiler arası farkı bu sınıra çekmeye çalışır; tutmazsa nedeni tek satırda yazılır. Boş ya da 0 = otomatik (esnek): hedef en uzun bir vardiyanın saatidir.
+            Fazla mesai = çalışılan − zorunlu saat; yıllık izin ve rapor hafta içi {rules.annualLeaveHoursPerDay} saat, hafta sonu ve resmî tatilde 0 saat sayılır. Dağıtım kişiler arası farkı bu sınıra çekmeye çalışır; tutmazsa nedeni tek satırda yazılır. Boş ya da 0 = otomatik (esnek): hedef en uzun bir vardiyanın saatidir.
           </span>
         </div>
       </div>

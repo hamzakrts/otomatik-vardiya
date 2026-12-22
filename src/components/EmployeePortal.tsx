@@ -285,7 +285,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
               : '—'}
           </div>
           <div className="text-[11px] md:text-xs text-slate-500 mt-0.5">
-            Yİ {team.rules.annualLeaveHoursPerDay}s · B 0s
+            Yİ hafta içi {team.rules.annualLeaveHoursPerDay}s, h.sonu/tatil 0s · B 0s
           </div>
         </div>
         <div className="px-3 md:px-5 py-3 md:py-3.5">

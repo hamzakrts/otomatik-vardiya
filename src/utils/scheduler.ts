@@ -313,13 +313,15 @@ export function computeScheduleStats(
       if (code !== 'Yİ' && code !== 'R') requiredHours += dayOwedHours(day);
       if (code === 'R') {
         reportDays += 1;
-        reportHours += rules.annualLeaveHoursPerDay;
+        // Weekday rapor is worth that day's owed hours; on a weekend or holiday it is 0.
+        reportHours += dayOwedHours(day);
       } else if (code === 'Nİ') {
         restDays += 1;
       } else if (code === 'Yİ') {
         annualLeaveDays += 1;
-        // User requirement: annual leave counts as 8 hours worked on that day
-        annualLeaveHours += rules.annualLeaveHoursPerDay;
+        // Weekday izin is worth that day's owed hours (8, arife 5); izin falling on a
+        // Saturday, Sunday or resmî tatil is an empty day: 0 h, never an extra +8 h.
+        annualLeaveHours += dayOwedHours(day);
       } else if (code === 'B') {
         blankOffDays += 1;
         // User requirement: requested blank/off day counts as 0 hours worked

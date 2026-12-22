@@ -1151,8 +1151,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               {' · '}Noktalı hücreler elle girildi, eğik yazılanlar sonraki gün kuralından geldi.
             </p>
             <p>
-              Zorunlu saat: hafta içi günler × {QUICK_DAILY_HOURS} saat (resmî tatiller düşülür, arifeler yarım gün; izin, rapor ve not
-              günleri borçtan düşülür). Fazla Mesai = Çalışılan − Zorunlu.
+              Zorunlu saat: hafta içi günler × {QUICK_DAILY_HOURS} saat, arife 5 saat (resmî tatiller düşülür). Hafta içi izin, rapor ve not
+              günleri zorunlu saatten düşülür; hafta sonu ve resmî tatile denk gelen izin 0 saat sayılır, ayrıca eklenmez. Fazla Mesai =
+              Çalışılan − Zorunlu.
             </p>
           </div>
 

@@ -88,7 +88,7 @@ export const FairnessView: React.FC<FairnessViewProps> = ({
               {summary.spreadHours} saat
             </strong>{' '}
             (Sınır: en fazla <strong className="font-mono">{gapLimit} saat</strong>).
-            Yıllık izin günleri {team.rules.annualLeaveHoursPerDay}s çalışılmış sayılır; boşluk günleri 0s olarak hesaplanır.
+            Yıllık izin ve rapor hafta içi {team.rules.annualLeaveHoursPerDay}s sayılır; hafta sonu ve resmî tatile denk gelen izin günleri 0s (boş gün) sayılır. Boşluk günleri 0s.
           </p>
         </div>
 

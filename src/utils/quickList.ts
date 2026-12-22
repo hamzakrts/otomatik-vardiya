@@ -11,8 +11,10 @@ import { HOURS_COLUMNS } from './summaryColumns';
 import type { MonthSchedule, ShiftDefinition, Team, TeamMember } from '../types';
 import {
   addDaysToDateStr,
+  FULL_DAY_OWED_HOURS,
   getCalendarBounds,
   getWeekdayIndexFromDateStr,
+  HALF_DAY_OWED_HOURS,
   listSpecialDays,
   WEEKDAY_SHORT_TR,
 } from './calendar';
@@ -154,7 +156,7 @@ export const QUICK_LIST_MAX_PEOPLE = 60;
 export const QUICK_LIST_MAX_MID = 6;
 export const QUICK_LIST_PENDING_KEY = 'ov_quick_list_pending_v3';
 export const QUICK_LIST_DRAFT_KEY = 'ov_quick_list_draft_v2';
-export const QUICK_DAILY_HOURS = 8;
+export const QUICK_DAILY_HOURS = FULL_DAY_OWED_HOURS;
 /** Last-day shifts of lists made on this device, for the next period's day-1 rule. */
 export const QUICK_LIST_HISTORY_KEY = 'ov_quick_list_history_v2';
 /** Set by the home page's "Örnek Veri ile Doldur" button */
@@ -762,7 +764,8 @@ export function dayInfo(dateStr: string): QuickDayInfo {
   const isWeekend = weekday >= 5;
   const fullHoliday = Boolean(hol && !hol.halfDay);
   const weekendLike = isWeekend || fullHoliday;
-  const requiredHours = weekendLike ? 0 : hol?.halfDay ? QUICK_DAILY_HOURS / 2 : QUICK_DAILY_HOURS;
+  // Same as the team's dayOwedHours: weekday 8, arife 5, weekend / resmî tatil 0.
+  const requiredHours = weekendLike ? 0 : hol?.halfDay ? HALF_DAY_OWED_HOURS : QUICK_DAILY_HOURS;
   return { dateStr, weekday, weekendLike, holidayName: hol?.name, requiredHours };
 }
 
@@ -1942,7 +1945,7 @@ thead th{background:#f8fafc;font-weight:600}thead th span{font-weight:400;color:
 th.name{text-align:left;white-space:nowrap;background:#fff}.sum{font-weight:600;background:#f8fafc}
 .legend{margin-top:6px;font-size:9px;color:#334155}
 </style></head><body>
-<h1>${esc(title)}</h1><p>${esc(fmt(r.dates[0]))} – ${esc(fmt(r.dates[r.dates.length - 1]))} · ${r.settings.names.length} kişi · Zorunlu saat: hafta içi günler × ${QUICK_DAILY_HOURS} saat (resmî tatil düşülür, izin ve rapor günleri sayılmaz)</p>
+<h1>${esc(title)}</h1><p>${esc(fmt(r.dates[0]))} – ${esc(fmt(r.dates[r.dates.length - 1]))} · ${r.settings.names.length} kişi · Zorunlu saat: hafta içi günler × ${QUICK_DAILY_HOURS} saat, arife ${HALF_DAY_OWED_HOURS} saat (resmî tatil düşülür; izin ve rapor hafta içinde zorunlu saatten düşer, hafta sonu ve tatilde 0 saat)</p>
 <table><thead><tr><th class="name">Ad Soyad</th>${head}${sumHead}</tr></thead><tbody>${body}</tbody></table>
 <div class="legend">${esc(shiftLegend(r, short))}</div>
 <script>window.addEventListener('load',function(){setTimeout(function(){window.print()},150)})</script>
