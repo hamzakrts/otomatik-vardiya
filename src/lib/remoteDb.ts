@@ -443,6 +443,13 @@ export async function getTeamPhotoUrl(path: string): Promise<string> {
   return data!.signedUrl;
 }
 
+/** Downloads a team photo as a Blob (for saving it as a file without exposing the storage link). */
+export async function downloadTeamPhoto(path: string): Promise<Blob> {
+  const { data, error } = await supabase.storage.from(TEAM_PHOTO_BUCKET).download(path);
+  if (error || !data) fail('Fotoğraf indirilemedi', error);
+  return data!;
+}
+
 /** Saves a message for the active team; team_code (required by the table) is the team's join code. */
 export async function sendTeamMessage(
   team: Pick<Team, 'id' | 'code'>,
