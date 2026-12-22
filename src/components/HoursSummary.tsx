@@ -1,13 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { HOURS_COLUMNS, formatHours, formatOvertime, HoursRow } from '../utils/summaryColumns';
+import React from 'react';
+import { HOURS_COLUMNS, formatHours, formatOvertime, type HoursRow } from '../utils/summaryColumns';
 
 /**
  * The three hour columns beside each person, the same on Hızlı Liste and the team
  * schedule (screen, print, PDF, CSV): owed hours after izin / rapor, worked shift hours,
  * and overtime = worked − owed.
  */
-export { HOURS_COLUMNS, HOURS_HEAD, formatHours, formatOvertime, hoursRowOf, PRINT_DETAIL_CLASS } from '../utils/summaryColumns';
+export { HOURS_COLUMNS, HOURS_HEAD, formatHours, formatOvertime, hoursRowOf } from '../utils/summaryColumns';
 export const overtimeTitle = (name: string, worked: number, required: number, ot: number) =>
   `${name}: ${formatHours(worked)} − ${formatHours(required)} = ${formatOvertime(ot)} sa${ot < 0 ? ' (zorunlu saatin altında)' : ''}`;
 /** Tone of the overtime cell: above owed amber, below owed rose (warning), even green. */
@@ -67,39 +66,4 @@ export const HoursSummaryCells: React.FC<HoursRow & { name: string; sticky?: boo
       );
     })}
   </>
-);
-
-const DETAIL_KEY = 'ov_summary_details_v1';
-
-/** "Ayrıntılı özet" on / off, remembered on this device (shared by both screens). */
-export function useSummaryDetails(): [boolean, (v: boolean) => void] {
-  const [on, setOn] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(DETAIL_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(DETAIL_KEY, on ? '1' : '0');
-    } catch {
-      /* private mode */
-    }
-  }, [on]);
-  return [on, setOn];
-}
-
-export const SummaryDetailToggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; testId: string }> = ({ on, onChange, testId }) => (
-  <button
-    type="button"
-    aria-expanded={on}
-    onClick={() => onChange(!on)}
-    data-testid={testId}
-    className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline no-print"
-    title="Vardiya, nöbet, izin, rapor ve hafta sonu sayılarını sütun olarak gösterir"
-  >
-    {on ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-    Ayrıntılı özet {on ? '(açık)' : '(kapalı)'}
-  </button>
 );

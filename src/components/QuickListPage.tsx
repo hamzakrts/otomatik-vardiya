@@ -66,8 +66,7 @@ import {
   weekdayShort,
 } from '../utils/quickList';
 import { GridEditToolbar, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
-import { HoursSummaryCells, HoursSummaryHead, SummaryDetailToggle, useSummaryDetails } from './HoursSummary';
-import { PRINT_DETAIL_CLASS } from '../utils/summaryColumns';
+import { HoursSummaryCells, HoursSummaryHead } from './HoursSummary';
 import {
   formatPeriodRange,
   isSchedulePeriod,
@@ -395,7 +394,6 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   /* ---------------- matrix editing: the shared stamps / selection / row copy / undo ---------------- */
 
-  const [showDetails, setShowDetails] = useSummaryDetails();
   type Stamp = QuickCode | 'CLEAR';
   type Snap = { manual: QuickManualMap; result: QuickListResult | null };
   const draftRef = useRef(draft);
@@ -558,11 +556,8 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const editingCell = editing ? draft.manual[editing.name]?.[editing.date] : undefined;
   const editingDay = editing ? dayInfo(editing.date) : null;
-  // Beside each person: Zorunlu · Çalışılan · Fazla Mesai (same component as the team
-  // schedule); the counts only with "Ayrıntılı özet".
-  const summaryCols = result && showDetails
-    ? [...result.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu']
-    : [];
+  // Beside each person only Zorunlu · Çalışılan · Fazla Mesai (same component as the
+  // team schedule); shift, nöbet, izin … counts are never rendered.
 
   return (
     <div className="w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-5 overflow-x-hidden">
@@ -1066,7 +1061,6 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
           {result && (
             <div className="px-3 sm:px-6 py-1.5 flex items-center gap-2 text-[11px] text-slate-500 border-b border-slate-100">
-              <SummaryDetailToggle on={showDetails} onChange={setShowDetails} testId="quick-summary-details" />
               <span>Sağdaki sütunlar: Zorunlu · Çalışılan · Fazla Mesai (Çalışılan − Zorunlu).</span>
             </div>
           )}
@@ -1095,11 +1089,6 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                     >
                       <div className="font-mono">{formatQuickDate(day.dateStr)}</div>
                       <div className="text-[10px] opacity-70">{weekdayShort(day.dateStr)}</div>
-                    </th>
-                  ))}
-                  {summaryCols.map((h) => (
-                    <th key={h} className={`${PRINT_DETAIL_CLASS} sticky top-0 z-20 bg-slate-100 px-2 py-1.5 font-semibold text-slate-700 border-b border-l border-slate-200 whitespace-nowrap`}>
-                      {h}
                     </th>
                   ))}
                   {result && <HoursSummaryHead sticky className="sticky top-0 z-30" />}
@@ -1146,20 +1135,6 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                       })}
                       {s && result && (
                         <>
-                          {showDetails &&
-                            [
-                              ...result.settings.shifts.map((sh) => s.counts[sh.id] ?? 0),
-                              s.duty ?? 0,
-                              s.mesai ?? 0,
-                              s.alternate ?? 0,
-                              s.leaveDays,
-                              s.reportDays,
-                              s.weekendDuties,
-                            ].map((v, i) => (
-                              <td key={i} className={`${PRINT_DETAIL_CLASS} px-2 py-1 text-center font-mono tabular-nums border-b border-l border-slate-100 bg-slate-50/60`}>
-                                {v}
-                              </td>
-                            ))}
                           <HoursSummaryCells name={name} required={s.requiredHours} worked={s.workedHours} overtime={s.overtime} sticky />
                         </>
                       )}
@@ -1187,12 +1162,10 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               <h3 className="text-sm font-semibold text-slate-900 mb-1">Kişi başı özet</h3>
               {result.balance && (
                 <p className="text-xs text-slate-600 mb-2" data-testid="quick-balance">
-                  Kişiler arası fark: nöbet <b className={result.balance.dutySpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.dutySpread}</b>
-                  {' · '}mesai <b className={result.balance.mesaiSpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.mesaiSpread}</b>
-                  {' · '}günaşırı <b className={result.balance.alternateSpread > 1 ? 'text-amber-800' : 'text-emerald-700'}>{result.balance.alternateSpread}</b>
+                  Kişiler arası fark:
                   {typeof result.balance.overtimeSpread === 'number' && (
                     <>
-                      {' · '}fazla mesai <b data-testid="quick-ot-spread">{String(result.balance.overtimeSpread).replace('.', ',')} sa</b>
+                      {' '}fazla mesai <b data-testid="quick-ot-spread">{String(result.balance.overtimeSpread).replace('.', ',')} sa</b>
                       {typeof result.balance.overtimeRung === 'number' && (
                         <span data-testid="quick-ot-rung">
                           {' '}(basamak {result.balance.overtimeRung} sa
@@ -1223,10 +1196,6 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                           {formatSigned(s.overtime)} sa
                         </b>
                       </span>
-                    </div>
-                    <div className="font-mono tabular-nums text-slate-500">
-                      {s.duty ?? 0} nöbet · {s.mesai ?? 0} mesai · {s.alternate ?? 0} günaşırı
-                      {s.workableDays ? ` · ${(s.workedHours / s.workableDays).toFixed(1).replace('.', ',')} sa/çalışılabilir gün` : ''}
                     </div>
                     {s.balanceNote && (
                       <div className="text-amber-800 flex items-start gap-1">

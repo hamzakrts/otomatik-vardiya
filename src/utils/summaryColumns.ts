@@ -4,8 +4,8 @@ import type { MemberStats } from '../types';
  * The single list of summary columns beside each person. The screen (Hızlı Liste and
  * the team schedule), the print preview, the downloadable PDF page and the CSV all map
  * over this list, so they always show the same three columns in the same order.
- * The counts (vardiya, nöbet, izin, …) are "Ayrıntılı özet" extras on screen only:
- * they carry PRINT_DETAIL_CLASS and print CSS hides them.
+ * No other per-person count (vardiya, nöbet, mesai, günaşırı, izin, rapor, h.sonu)
+ * is rendered in any output.
  */
 export interface HoursRow {
   /** Owed hours after izin / rapor */
@@ -43,6 +43,3 @@ export const hoursRowOf = (st?: Pick<MemberStats, 'requiredHours' | 'workedHours
   worked: st?.workedHours ?? 0,
   overtime: st?.overtimeHours ?? 0,
 });
-
-/** Class on every breakdown column (screen-only extras), hidden by print CSS. */
-export const PRINT_DETAIL_CLASS = 'print-detail';

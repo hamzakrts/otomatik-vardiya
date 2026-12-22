@@ -7,6 +7,7 @@
  * per-shift "next day" rule) → blank matrix → manual cells (izin, rapor, notes,
  * fixed shifts) → "Çizelgeyi Oluştur" fills the rest.
  */
+import { HOURS_COLUMNS } from './summaryColumns';
 import type { MonthSchedule, ShiftDefinition, Team, TeamMember } from '../types';
 import {
   addDaysToDateStr,
@@ -1859,23 +1860,13 @@ export function formatSigned(v: number): string {
   return v > 0 ? `+${v}` : String(v);
 }
 
-export function summaryHead(r: QuickListResult): string[] {
-  return [...r.settings.shifts.map((s) => s.label), 'Nöbet', 'Mesai', 'Günaşırı', 'İzin', 'Rapor', 'H.sonu', 'Zorunlu', 'Çalışılan', 'Fazla Mesai'];
+/** Summary columns of every Hızlı Liste output: the shared Zorunlu · Çalışılan · Fazla Mesai list. */
+export function summaryHead(_r: QuickListResult): string[] {
+  return HOURS_COLUMNS.map((c) => c.label);
 }
 
-export function summaryValues(r: QuickListResult, s: QuickSummaryRow): string[] {
-  return [
-    ...r.settings.shifts.map((sh) => String(s.counts[sh.id] ?? 0)),
-    String(s.duty ?? 0),
-    String(s.mesai ?? 0),
-    String(s.alternate ?? 0),
-    String(s.leaveDays),
-    String(s.reportDays),
-    String(s.weekendDuties),
-    String(s.requiredHours),
-    String(s.workedHours),
-    formatSigned(s.overtime),
-  ];
+export function summaryValues(_r: QuickListResult, s: QuickSummaryRow): string[] {
+  return HOURS_COLUMNS.map((c) => c.text({ required: s.requiredHours, worked: s.workedHours, overtime: s.overtime }));
 }
 
 /** Tab-separated text: pastes straight into Excel, Google Sheets or a message. */

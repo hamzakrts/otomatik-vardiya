@@ -23,8 +23,8 @@ import { teamShortName, getCellDisplayInfo, getWorkAreaName, getWorkAreaShort, h
 import { codeColor } from '../utils/quickList';
 import { teamQuickShifts } from '../utils/scheduler';
 import { GridEditToolbar, GridStamp, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
-import { HoursSummaryCells, HoursSummaryHead, SummaryDetailToggle, useSummaryDetails } from './HoursSummary';
-import { HOURS_COLUMNS, PRINT_DETAIL_CLASS, hoursRowOf } from '../utils/summaryColumns';
+import { HoursSummaryCells, HoursSummaryHead } from './HoursSummary';
+import { HOURS_COLUMNS, hoursRowOf } from '../utils/summaryColumns';
 
 interface ScheduleGridProps {
   team: Team;
@@ -179,17 +179,6 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
     }, 30);
   };
   const quickShifts = useMemo(() => teamQuickShifts(team.rules.shifts), [team.rules.shifts]);
-  // Counts beside the hours only with "Ayrıntılı özet" (same switch as Hızlı Liste).
-  const [showDetails, setShowDetails] = useSummaryDetails();
-  const detailHead = [...team.rules.shifts.map((sh) => sh.name), 'Nöbet', 'H.sonu', 'İzin', 'Rapor', 'Boş'];
-  const detailValues = (st?: MemberStats) => [
-    ...team.rules.shifts.map((sh) => st?.countsByShift[sh.id] ?? 0),
-    st?.totalNightShifts ?? 0,
-    st?.weekendHolidayNightShifts ?? 0,
-    st?.annualLeaveDays ?? 0,
-    st?.reportDays ?? 0,
-    st?.blankOffDays ?? 0,
-  ];
 
   const requestCounts = useMemo(() => {
     let pending = 0;
@@ -497,7 +486,6 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 no-print">
-        <SummaryDetailToggle on={showDetails} onChange={setShowDetails} testId="team-summary-details" />
         <span>Sağdaki sütunlar Hızlı Liste ile aynı: Zorunlu (izin ve rapor düşülür) · Çalışılan · Fazla Mesai (Çalışılan − Zorunlu).</span>
       </div>
 
@@ -577,12 +565,6 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                   </th>
                 ))}
 
-                {showDetails &&
-                  detailHead.map((h) => (
-                    <th key={h} className={`${PRINT_DETAIL_CLASS} bg-slate-50 px-1.5 py-2 font-semibold text-slate-600 border-l border-slate-200 text-center whitespace-nowrap`}>
-                      {h}
-                    </th>
-                  ))}
                 <HoursSummaryHead sticky />
               </tr>
             </thead>
@@ -591,7 +573,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
               {activeMembers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={calendarDays.length + 4 + (showDetails ? detailHead.length : 0)}
+                    colSpan={calendarDays.length + 1 + HOURS_COLUMNS.length}
                     className="py-12 text-center text-sm text-slate-500"
                   >
                     Ekipte eşleşen çalışan bulunamadı.
@@ -684,12 +666,6 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                         );
                       })}
 
-                      {showDetails &&
-                        detailValues(st).map((v, i) => (
-                          <td key={i} className={`${PRINT_DETAIL_CLASS} px-1.5 text-center font-mono tabular-nums text-slate-700 border-l border-slate-200 bg-slate-50/60`}>
-                            {v}
-                          </td>
-                        ))}
                       <HoursSummaryCells name={member.name} {...hoursRowOf(st)} sticky />
                     </tr>
                   );
@@ -731,7 +707,6 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                     );
                   })}
                   <td colSpan={HOURS_COLUMNS.length} className="bg-slate-50 border-l border-slate-300" />
-                  {showDetails && <td colSpan={detailHead.length} className={`${PRINT_DETAIL_CLASS} bg-slate-50`} />}
                 </tr>
               ))}
             </tfoot>
