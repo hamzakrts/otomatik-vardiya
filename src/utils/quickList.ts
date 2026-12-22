@@ -246,6 +246,35 @@ export function alternateLimit(v: number | null | undefined): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : Infinity;
 }
 
+/**
+ * True when the person worked a nöbet on the day before the period (the previous
+ * period's last day, index -1). Then day index 1 would be günaşırı across the
+ * period boundary, so it is never given a nöbet and is counted as günaşırı if it has one.
+ */
+export function prevDayDuty(settings: QuickSettings, name: string): boolean {
+  const prev = settings.prevLast ?? {};
+  const key = Object.keys(prev).find((k) => lower(k) === lower(name));
+  const c = key ? prev[key] : undefined;
+  return Boolean(c && isDutyShift(settings.shifts.find((s) => s.id === c)));
+}
+
+/** Hand-entered nöbets on day 2 for people who held a nöbet on the previous period's last day. */
+export function boundaryWarnings(settings: QuickSettings, cells: QuickCell[][], dates: string[]): string[] {
+  if (dates.length < 2) return [];
+  const byId = new Map(settings.shifts.map((s) => [s.id, s]));
+  const out: string[] = [];
+  settings.names.forEach((name, p) => {
+    if (!prevDayDuty(settings, name)) return;
+    const c = cells[p]?.[1]?.code ?? '';
+    if (isDutyShift(byId.get(c))) {
+      out.push(
+        `${name}: önceki dönemin son günü (${fmt(addDaysToDateStr(dates[0], -1))}) nöbet tuttuğu için ${fmt(dates[1])} günü nöbete yazılmamalı (günaşırı); elle girilen hücre nedeniyle nöbet yazılı.`
+      );
+    }
+  });
+  return out;
+}
+
 /** Warnings for people whose every-other-day nöbet run is longer than the limit. */
 export function alternateWarnings(settings: QuickSettings, cells: QuickCell[][], dates: string[]): string[] {
   const limit = alternateLimit(settings.maxAlternate);
@@ -253,8 +282,8 @@ export function alternateWarnings(settings: QuickSettings, cells: QuickCell[][],
   const byId = new Map(settings.shifts.map((s) => [s.id, s]));
   const out: string[] = [];
   settings.names.forEach((name, p) => {
-    let run = 0;
-    let last = -10;
+    let run = prevDayDuty(settings, name) ? 1 : 0;
+    let last = run ? -1 : -10;
     for (let d = 0; d < dates.length; d++) {
       if (!isDutyShift(byId.get(cells[p]?.[d]?.code ?? ''))) continue;
       run = d - last === 2 ? run + 1 : 1;
@@ -287,18 +316,20 @@ export function personMix(settings: QuickSettings, cells: QuickCell[][]): Person
   const mesai: number[] = [];
   const alternate: number[] = [];
   const avail: number[] = [];
-  cells.forEach((row) => {
+  cells.forEach((row, p) => {
     let du = 0;
     let me = 0;
     let al = 0;
     let av = 0;
+    const prevDuty = prevDayDuty(settings, settings.names[p] ?? '');
     row.forEach((c, d) => {
       if (!UNAVAILABLE.includes(c.code)) av++;
       const sh = byId.get(c.code);
       if (!sh) return;
       if (isDutyShift(sh)) {
         du++;
-        if (d >= 2 && isDutyShift(byId.get(row[d - 2].code))) al++;
+        // day index 1 counts against the previous period's last day (index -1)
+        if (d >= 2 ? isDutyShift(byId.get(row[d - 2].code)) : d === 1 && prevDuty) al++;
       } else me++;
     });
     duty.push(du);
@@ -714,7 +745,11 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const sumAvail = wkAvail.reduce((a, b) => a + b, 0);
   const wkTarget = wkAvail.map((a, p) => (sumAvail > 0 ? (wkSlots * a) / sumAvail : 0) + (a > 0 ? hooks.weekendCarry?.[p] ?? 0 : 0));
 
-  const isDutyAt = (p: number, d: number) => d >= 0 && d < D && isDutyShift(byId.get(cells[p][d].code));
+  const prevDuty = names.map((name) => prevDayDuty(settings, name));
+  /** Index -1 is the previous period's last day. */
+  const isDutyAt = (p: number, d: number) => (d === -1 ? prevDuty[p] : d >= 0 && d < D && isDutyShift(byId.get(cells[p][d].code)));
+  /** Hard rule: a nöbet on the previous period's last day forbids a nöbet on day index 1. */
+  const boundaryBan = (p: number, d: number, c: QuickCode) => d === 1 && prevDuty[p] && isDutyShift(byId.get(c));
   /** Length of the every-other-day nöbet run if p took a nöbet on day d. */
   const alternateRun = (p: number, d: number): number => {
     let n = 1;
@@ -728,6 +763,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     const cur = cells[p][d];
     if (cur.code !== '' || cur.manual) return false;
     if (!allowedAt(p, d, c)) return false;
+    if (boundaryBan(p, d, c)) return false;
     if (Number.isFinite(limitAlt) && isDutyShift(byId.get(c)) && alternateRun(p, d) > limitAlt) return false;
     const rule = byId.get(c)?.nextDay ?? 'auto';
     const t = d + 1;
@@ -821,7 +857,12 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       while (have < need) {
         const pool = names.map((_, p) => p).filter((p) => canTake(p, d, sh.id));
         if (pool.length === 0) {
-          warnings.push(`${fmt(dates[d])}: ${sh.label} için yeterli kişi yok (${have}/${need}).`);
+          const banned = d === 1 && isDutyShift(sh) ? names.filter((_, p) => prevDuty[p] && cells[p][d].code === '').length : 0;
+          warnings.push(
+            `${fmt(dates[d])}: ${sh.label} için yeterli kişi yok (${have}/${need})${
+              banned ? `; önceki dönemin son günü nöbet tutan ${banned} kişi bu gün nöbete yazılamaz (günaşırı)` : ''
+            }.`
+          );
           break;
         }
         pool.sort((a, b) => score(a, d, sh.id) - score(b, d, sh.id));
@@ -883,7 +924,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     let alt = 0;
     let close = 0;
     let off = 0;
-    let lastDuty = -100;
+    let lastDuty = prevDuty[p] ? -1 : -100;
     let run = 0;
     const row = cells[p];
     for (let d = 0; d < D; d++) {
@@ -1053,10 +1094,11 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     for (let t = from; t <= to; t++) {
       const c = cells[p][t].code;
       if (isWork(c) && !allowedAt(p, t, c)) return false;
+      if (boundaryBan(p, t, c)) return false;
     }
     if (Number.isFinite(limitAlt)) {
-      let run = 0;
-      let last = -100;
+      let run = prevDuty[p] ? 1 : 0;
+      let last = prevDuty[p] ? -1 : -100;
       for (let t = 0; t < D; t++) {
         if (!isDutyAt(p, t)) continue;
         run = t - last === 2 ? run + 1 : 1;
@@ -1316,6 +1358,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     }
   });
 
+  warnings.push(...boundaryWarnings(settings, cells, dates));
   warnings.push(...alternateWarnings(settings, cells, dates));
   const report = balanceReport(settings, cells, dates);
   warnings.push(...report.warnings);
@@ -1390,7 +1433,7 @@ function ruleViolations(r: QuickListResult, cells: QuickCell[][]): string[] {
 }
 
 const RULE_WARNING = /sonrası (boş gün|".+") (olmalı|gerekiyor)/;
-const ALT_WARNING = /arka arkaya \d+ günaşırı nöbet var/;
+const ALT_WARNING = /(arka arkaya \d+ günaşırı nöbet var|günü nöbete yazılmamalı \(günaşırı\))/;
 const BALANCE_WARNING = /(en fazla 1 farkla dağıtılamadı|Günaşırı nöbet adedi farkı|nöbet \+ \d+ mesai|gün üst üste boş)/;
 
 /**
@@ -1412,6 +1455,7 @@ export function refreshQuickResult(r: QuickListResult, manual: QuickManualMap): 
   next.balance = report.balance;
   const warnings = [
     ...ruleViolations(r, cells),
+    ...boundaryWarnings(r.settings, cells, r.dates),
     ...alternateWarnings(r.settings, cells, r.dates),
     ...report.warnings,
     ...r.warnings.filter((w) => !RULE_WARNING.test(w) && !ALT_WARNING.test(w) && !BALANCE_WARNING.test(w)),
