@@ -80,6 +80,8 @@ import {
   planQuickListImport,
   QUICK_LIST_PENDING_KEY,
   QuickListResult,
+  holdsHardLines,
+  nextSeed,
 } from './utils/quickList';
 import { DayAssignmentPanel } from './components/DayAssignmentPanel';
 import { BalanceReportCard } from './components/BalanceReportCard';
@@ -684,7 +686,7 @@ export default function App() {
    * Generates the period(s) the team plans in, starting from the month on screen.
    * Each period's first day keeps last period's final-night workers free (nöbet izni).
    */
-  const runPeriodGeneration = (team: Team, rules = team.rules) => {
+  const runPeriodGeneration = (team: Team, rules = team.rules, seed?: number) => {
     const period = rules.periodLength ?? 'month';
     const ranges = generationRanges(period, monthKey, selectedWeekly?.start);
     let working: Team = { ...team, rules };
@@ -692,13 +694,19 @@ export default function App() {
     let spread = 0;
     const carried = new Set<string>();
     for (const r of ranges) {
-      const res = generateTeamRange(working, r.start, r.end, (mk) => {
-        try {
-          return buildBalanceHistory(working, currentUser, mk);
-        } catch {
-          return undefined;
-        }
-      });
+      const res = generateTeamRange(
+        working,
+        r.start,
+        r.end,
+        (mk) => {
+          try {
+            return buildBalanceHistory(working, currentUser, mk);
+          } catch {
+            return undefined;
+          }
+        },
+        { seed }
+      );
       working = res.team;
       spread = Math.max(spread, res.spreadHours);
       res.carriedNames.forEach((n) => carried.add(n));
@@ -729,6 +737,55 @@ export default function App() {
       for (const [mk, w] of Object.entries(gen.warningsByMonth)) next[`${currentTeam.id}_${mk}`] = w;
       return next;
     });
+  };
+
+  /** Undo snapshots for the schedule screen: all months' cells and reports plus the warnings. */
+  const teamRef = useRef(currentTeam);
+  teamRef.current = currentTeam;
+  const warningsRef = useRef(warningsByKey);
+  warningsRef.current = warningsByKey;
+  const scheduleHistory = {
+    snapshot: () => ({ schedules: teamRef.current?.schedules ?? {}, warnings: warningsRef.current }),
+    restore: (snap: unknown) => {
+      const s = snap as { schedules: Team['schedules']; warnings: Record<string, string[]> };
+      if (!teamRef.current) return;
+      updateTeam(teamRef.current.id, (t) => ({ ...t, schedules: s.schedules }));
+      setWarningsByKey(s.warnings);
+    },
+  };
+
+  /**
+   * "Çizelgeyi Yenile": the same period(s) again with another seed, keeping locked cells
+   * (manual, izin, rapor, requests) and every hard rule. A version is taken only if it
+   * differs from the one shown and holds every hard line that one held.
+   */
+  const refreshSeed = useRef(0);
+  const handleRefreshSchedule = (): { changed: boolean; message: string } => {
+    const team = teamRef.current;
+    if (!team) return { changed: false, message: '' };
+    for (let i = 1; i <= 8; i++) {
+      const seed = nextSeed(refreshSeed.current, i);
+      const gen = runPeriodGeneration(team, team.rules, seed);
+      let changedCells = 0;
+      let holds = true;
+      for (const mk of Object.keys(gen.warningsByMonth)) {
+        const before = team.schedules[mk];
+        const after = gen.team.schedules[mk];
+        if (!after) continue;
+        for (const [id, row] of Object.entries(after.cells)) {
+          for (const [d, c] of Object.entries(row)) if ((before?.cells[id]?.[Number(d)]?.code ?? '') !== (c?.code ?? '')) changedCells++;
+        }
+        const prevWarn = warningsRef.current[`${team.id}_${mk}`] ?? [];
+        const prev = { balance: before?.balanceReport?.balance, warnings: prevWarn.length ? prevWarn : gen.warningsByMonth[mk] };
+        if (!holdsHardLines(prev, { balance: after.balanceReport?.balance, warnings: gen.warningsByMonth[mk] })) holds = false;
+      }
+      if (changedCells > 0 && holds) {
+        refreshSeed.current = seed;
+        applyGeneration(gen);
+        return { changed: true, message: `Yeni ihtimal: ${changedCells} hücre değişti; kurallar ve uyarılar güncellendi. Geri Al ile önceki çizelgeye dönebilirsiniz.` };
+      }
+    }
+    return { changed: false, message: 'Kuralları bozmadan farklı bir ihtimal bulunamadı; çizelge aynı kaldı.' };
   };
 
   const handleAutoGenerate = (switchToSchedule = false) => {
@@ -1854,6 +1911,8 @@ export default function App() {
               }
               onUpdateCell={handleUpdateCell}
               onSetCells={handleSetCells}
+              history={scheduleHistory}
+              onRefreshSchedule={rawMonthSchedule.generatedAt ? handleRefreshSchedule : undefined}
               onUpdateDayOverride={handleUpdateDayOverride}
               onNavigateView={(v) => setManagerView(v)}
             />

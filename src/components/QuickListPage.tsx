@@ -4,17 +4,13 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  ClipboardPaste,
   Copy,
-  MousePointerSquareDashed,
-  Paintbrush,
   Download,
   Eraser,
   Plus,
   Printer,
   Sparkles,
   Trash2,
-  Undo2,
   Upload,
   Wand2,
   X,
@@ -31,6 +27,7 @@ import {
   formatQuickDate,
   formatSigned,
   generateQuickList,
+  generateQuickAlternative,
   hourCodeShortNames,
   QuickShortNames,
   SHORT_NAME_MAX,
@@ -68,6 +65,7 @@ import {
   validateQuickSettings,
   weekdayShort,
 } from '../utils/quickList';
+import { GridEditToolbar, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
 import {
   formatPeriodRange,
   isSchedulePeriod,
@@ -344,7 +342,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
     setError('');
     const res = generateQuickList(settings, draft.manual);
     rememberQuickList(res);
-    setDraft((prev) => ({ ...prev, matrixShown: true, result: res }));
+    const apply = () => setDraft((prev) => ({ ...prev, matrixShown: true, result: res }));
+    if (draft.result) ed.commit('Yeniden oluştur', apply);
+    else apply();
     setCopied(false);
   };
 
@@ -354,7 +354,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
     const sampleDates = listDates(r.start, r.end);
     const shifts = sampleShifts();
     const manual = sampleManual(SAMPLE_NAMES, sampleDates);
-    const s: QuickSettings = { names: SAMPLE_NAMES, startDate: r.start, endDate: r.end, period: 'month', shifts, prevLast: {}, maxAlternate: null, maxDaysOff: null };
+    const s: QuickSettings = { names: SAMPLE_NAMES, startDate: r.start, endDate: r.end, period: 'month', shifts, prevLast: {}, maxAlternate: null, maxDaysOff: null, maxOvertimeGap: null };
     const res = generateQuickList(s, manual);
     rememberQuickList(res);
     setDraft({
@@ -391,39 +391,17 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const clearAuto = () => setDraft((prev) => ({ ...prev, result: null }));
 
-  /* ---------------- matrix editing: stamps, multi-select, row copy, undo ---------------- */
+  /* ---------------- matrix editing: the shared stamps / selection / row copy / undo ---------------- */
 
   type Stamp = QuickCode | 'CLEAR';
-  const [stamp, setStamp] = useState<Stamp | null>(null);
-  const [multi, setMulti] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [anchor, setAnchor] = useState<{ p: number; d: number } | null>(null);
-  const [rowClip, setRowClip] = useState<{ name: string; cells: (QuickCell | null)[] } | null>(null);
-  const [undoStack, setUndoStack] = useState<{ manual: QuickManualMap; result: QuickListResult | null; label: string }[]>([]);
-  const [flash, setFlash] = useState('');
-  const drag = useRef<{ p: number; d: number; moved: boolean } | null>(null);
-  const suppressClick = useRef(false);
+  type Snap = { manual: QuickManualMap; result: QuickListResult | null };
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
-  const keyOf = (p: number, d: number) => `${p}:${d}`;
-  const parseKey = (k: string) => {
-    const [p, d] = k.split(':').map(Number);
-    return { p, d };
-  };
-  const rectKeys = (a: { p: number; d: number }, b: { p: number; d: number }) => {
-    const out: string[] = [];
-    for (let p = Math.min(a.p, b.p); p <= Math.max(a.p, b.p); p++)
-      for (let d = Math.min(a.d, b.d); d <= Math.max(a.d, b.d); d++) out.push(keyOf(p, d));
-    return out;
-  };
-  const say = (msg: string) => {
-    setFlash(msg);
-    window.setTimeout(() => setFlash((m) => (m === msg ? '' : m)), 2500);
-  };
-
-  /** Writes or removes many manual cells as one undoable step. */
-  const applyMany = (targets: { name: string; date: string; cell: QuickCell | null }[], label: string) => {
+  /** Writes or removes many manual cells (no undo step: the caller records one). */
+  const writeManual = (targets: { name: string; date: string; cell: QuickCell | null }[]) => {
     if (targets.length === 0) return;
-    const prev = draft;
+    const prev = draftRef.current;
     const manual: QuickManualMap = { ...prev.manual };
     const touched = new Set<string>();
     for (const t of targets) {
@@ -435,178 +413,61 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       else delete manual[t.name][t.date];
     }
     const res = prev.result && JSON.stringify(prev.result.settings) === settingsKey ? refreshQuickResult(prev.result, manual) : prev.result;
-    setUndoStack((st) => [...st.slice(-29), { manual: prev.manual, result: prev.result, label }]);
-    setDraft({ ...prev, manual, result: res });
+    const next = { ...prev, manual, result: res };
+    draftRef.current = next;
+    setDraft(next);
   };
 
-  const undo = () => {
-    const last = undoStack[undoStack.length - 1];
-    if (!last) return;
-    setUndoStack(undoStack.slice(0, -1));
-    setDraft((prev) => ({ ...prev, manual: last.manual, result: last.result }));
-    say(`Geri alındı: ${last.label}`);
-  };
-
-  const stampCell = (st: Stamp): QuickCell | null => (st === 'CLEAR' ? null : { code: st });
   const stampLabel = (st: Stamp) =>
     st === 'CLEAR' ? 'Temizle' : st === 'Yİ' ? 'İzin' : st === 'R' ? 'Rapor' : st === 'B' ? 'Boş' : shiftById.get(st)?.label ?? st;
 
-  const applyStamp = (keys: string[], st: Stamp) => {
-    const targets = keys
-      .map(parseKey)
-      .filter(({ p, d }) => names[p] !== undefined && dates[d] !== undefined)
-      .map(({ p, d }) => ({ name: names[p], date: dates[d], cell: stampCell(st) }));
-    applyMany(targets, `${stampLabel(st)} (${targets.length} hücre)`);
-  };
-
-  const clearSelection = () => setSelected(new Set());
-
-  const onStampButton = (st: Stamp) => {
-    if (selected.size > 0) {
-      applyStamp([...selected], st);
-      say(`${stampLabel(st)} ${selected.size} hücreye uygulandı.`);
-      clearSelection();
-      return;
-    }
-    setStamp((cur) => (cur === st ? null : st));
-  };
-
-  const sourceRow = (): number | null => {
-    const rows = new Set([...selected].map((k) => parseKey(k).p));
-    if (rows.size === 1) return [...rows][0];
-    return anchor ? anchor.p : null;
-  };
-
-  const copyRow = () => {
-    const p = sourceRow();
-    if (p === null || !matrix[p]) return;
+  const ed = useGridEditing<QuickCell, Snap>({
+    rows: names.length,
+    cols: dates.length,
+    scopeId: 'hizli-cizelge',
+    rowName: (r) => names[r],
+    stampLabel,
+    stampValue: (st) => (st === 'CLEAR' ? null : { code: st }),
     // Copied as shown (blank days too), so the pasted row looks exactly the same.
-    const cellsCopy = matrix[p].map((c) => (c.code === 'NOT' ? { code: c.code, note: c.note } : { code: c.code }));
-    setRowClip({ name: names[p], cells: cellsCopy });
-    say(`${names[p]} satırı kopyalandı.`);
+    readRow: (r) => (matrix[r] ?? []).map((c) => (c.code === 'NOT' ? { code: c.code, note: c.note } : { code: c.code })),
+    write: (updates) =>
+      writeManual(updates.filter((u) => names[u.r] !== undefined && dates[u.c] !== undefined).map((u) => ({ name: names[u.r], date: dates[u.c], cell: u.value }))),
+    snapshot: () => ({ manual: draftRef.current.manual, result: draftRef.current.result }),
+    restore: (snap) => setDraft((prev) => ({ ...prev, manual: snap.manual, result: snap.result })),
+    onOpen: ({ r, c }) => openEditor(names[r], dates[c]),
+    editorOpen: Boolean(editing),
+    onCloseEditor: () => setEditing(null),
+    resetKey: draft.startDate,
+  });
+  const { stamp } = ed;
+  const applyMany = (targets: { name: string; date: string; cell: QuickCell | null }[], label: string) => {
+    if (targets.length) ed.commit(label, () => writeManual(targets));
   };
 
-  const pasteRow = () => {
-    if (!rowClip) return;
-    const rows = new Set([...selected].map((k) => parseKey(k).p));
-    if (rows.size === 0 && anchor) rows.add(anchor.p);
-    const targets: { name: string; date: string; cell: QuickCell | null }[] = [];
-    rows.forEach((p) => {
-      if (!names[p] || names[p] === rowClip.name) return;
-      dates.forEach((date, d) => targets.push({ name: names[p], date, cell: rowClip.cells[d] ?? null }));
-    });
-    if (targets.length === 0) {
-      say('Yapıştırmak için başka bir kişinin satırından hücre seçin.');
+  /** "Çizelgeyi Yenile": another valid version (manual cells and hard rules kept); undo goes back. */
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshSchedule = () => {
+    const shown = draftRef.current.result;
+    if (!shown || JSON.stringify(shown.settings) !== settingsKey) {
+      generate();
       return;
     }
-    applyMany(targets, `Satır yapıştırma (${rows.size} kişi)`);
-    say(`${rowClip.name} satırı ${rows.size} kişiye yapıştırıldı.`);
-    clearSelection();
-  };
-
-  const handleCellClick = (p: number, d: number) => {
-    if (suppressClick.current) {
-      suppressClick.current = false;
-      return;
-    }
-    const k = keyOf(p, d);
-    setAnchor({ p, d });
-    if (multi) {
-      setSelected((cur) => {
-        const next = new Set(cur);
-        if (next.has(k)) next.delete(k);
-        else next.add(k);
-        return next;
-      });
-      return;
-    }
-    if (stamp) {
-      applyStamp([k], stamp);
-      return;
-    }
-    clearSelection();
-    openEditor(names[p], dates[d]);
-  };
-
-  const handleCellPointerDown = (e: React.PointerEvent, p: number, d: number) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    if (e.shiftKey && anchor) {
-      e.preventDefault();
-      const keys = rectKeys(anchor, { p, d });
-      suppressClick.current = true;
-      if (stamp) applyStamp(keys, stamp);
-      else setSelected(new Set(keys));
-      return;
-    }
-    drag.current = { p, d, moved: false };
-  };
-
-  const handleCellPointerEnter = (p: number, d: number) => {
-    const g = drag.current;
-    if (!g) return;
-    if (g.p !== p || g.d !== d) g.moved = true;
-    if (g.moved) setSelected(new Set(rectKeys(g, { p, d })));
-  };
-
-  // Latest handlers for window listeners (pointerup ends a drag, keyboard shortcuts).
-  const live = useRef({ stamp, selected, applyStamp, undo, copyRow, pasteRow, clearSelection, editingOpen: false });
-  live.current = { stamp, selected, applyStamp, undo, copyRow, pasteRow, clearSelection, editingOpen: Boolean(editing) };
-
-  useEffect(() => {
-    const onUp = () => {
-      const g = drag.current;
-      drag.current = null;
-      if (!g || !g.moved) return;
-      suppressClick.current = true;
-      setAnchor({ p: g.p, d: g.d });
-      const { stamp: st, selected: sel, applyStamp: apply, clearSelection: clear } = live.current;
-      if (st && sel.size > 0) {
-        apply([...sel], st);
-        clear();
-      }
-      // a click may not follow if the pointer left the table
-      window.setTimeout(() => (suppressClick.current = false), 0);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && live.current.editingOpen) {
-        setEditing(null);
+    setRefreshing(true);
+    window.setTimeout(() => {
+      const alt = generateQuickAlternative(settings, draftRef.current.manual, shown);
+      setRefreshing(false);
+      if (!alt) {
+        ed.say('Kuralları bozmadan farklı bir ihtimal bulunamadı; çizelge aynı kaldı.');
         return;
       }
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (!document.getElementById('hizli-cizelge')) return;
-      const mod = e.ctrlKey || e.metaKey;
-      const k = e.key.toLowerCase();
-      if (mod && k === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        live.current.undo();
-      } else if (mod && k === 'c' && live.current.selected.size > 0 && !window.getSelection()?.toString()) {
-        live.current.copyRow();
-      } else if (mod && k === 'v' && live.current.selected.size > 0) {
-        e.preventDefault();
-        live.current.pasteRow();
-      } else if (e.key === 'Escape') {
-        if (live.current.editingOpen) {
-          setEditing(null);
-          return;
-        }
-        live.current.clearSelection();
-        setStamp(null);
-      }
-    };
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, []);
-
-  // A different list (names or dates) makes old selections meaningless.
-  useEffect(() => {
-    setSelected(new Set());
-    setAnchor(null);
-  }, [names.length, dates.length, draft.startDate]);
+      ed.commit('Çizelgeyi Yenile', () => {
+        rememberQuickList(alt);
+        setDraft((prev) => ({ ...prev, result: alt }));
+      });
+      const changed = alt.cells.reduce((a, row, p) => a + row.filter((c, d) => c.code !== shown.cells[p]?.[d]?.code).length, 0);
+      ed.say(`Yeni ihtimal: ${changed} hücre değişti. Geri Al ile önceki çizelgeye dönebilirsiniz.`);
+    }, 30);
+  };
 
   const applyEdit = (cell: QuickCell | null) => {
     if (!editing) return;
@@ -1182,105 +1043,21 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
             </ul>
           )}
 
-          {/* Stamp / brush bar: stays visible while the page scrolls */}
-          <div
-            className="sticky top-16 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2 space-y-1.5"
-            data-testid="quick-stamp-bar"
-          >
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="toolbar" aria-label="Damga çubuğu">
-              <Paintbrush className="w-4 h-4 text-slate-500 shrink-0" aria-hidden />
-              {(
-                [
-                  { st: 'Yİ', text: 'İzin' },
-                  { st: 'R', text: 'Rapor' },
-                  { st: 'B', text: 'Boş' },
-                  ...draft.shifts.map((x) => ({ st: x.id, text: x.label })),
-                  { st: 'CLEAR', text: 'Temizle' },
-                ] as { st: Stamp; text: string }[]
-              ).map(({ st, text }) => {
-                const col = st === 'CLEAR' ? { bg: '#ffffff', fg: '#334155' } : codeColor(draft.shifts, st);
-                const on = stamp === st;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    aria-pressed={on}
-                    data-stamp={st}
-                    onClick={() => onStampButton(st)}
-                    title={
-                      (st === 'CLEAR' ? 'Elle girilen hücreyi siler; otomatik hücreler yeniden oluşturmada dolar. ' : '') +
-                      (selected.size > 0 ? `Seçili ${selected.size} hücreye uygula` : on ? 'Damgayı bırak' : 'Damgayı seç, hücrelere dokunarak uygula')
-                    }
-                    className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
-                      on ? 'ring-2 ring-offset-1 ring-teal-700 border-teal-700' : 'border-slate-200 hover:border-teal-400'
-                    }`}
-                    style={{ background: col.bg, color: col.fg }}
-                  >
-                    {st === 'CLEAR' && <Eraser className="w-3.5 h-3.5" />}
-                    {text}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <button
-                type="button"
-                aria-pressed={multi}
-                onClick={() => {
-                  setMulti((m) => !m);
-                  if (multi) clearSelection();
-                }}
-                data-testid="quick-multi-toggle"
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium ${
-                  multi ? 'bg-indigo-700 border-indigo-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400'
-                }`}
-              >
-                <MousePointerSquareDashed className="w-3.5 h-3.5" /> Çoklu Seç{multi ? ': açık' : ''}
-              </button>
-              <button
-                type="button"
-                onClick={copyRow}
-                disabled={sourceRow() === null}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-teal-400 disabled:opacity-40"
-              >
-                <Copy className="w-3.5 h-3.5" /> Satırı Kopyala
-              </button>
-              <button
-                type="button"
-                onClick={pasteRow}
-                disabled={!rowClip || (selected.size === 0 && !anchor)}
-                title={rowClip ? `${rowClip.name} satırını seçili kişilere yapıştır` : 'Önce bir satır kopyalayın'}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-teal-400 disabled:opacity-40"
-              >
-                <ClipboardPaste className="w-3.5 h-3.5" /> Satıra Yapıştır
-              </button>
-              <button
-                type="button"
-                onClick={undo}
-                disabled={undoStack.length === 0}
-                data-testid="quick-undo"
-                title={undoStack.length ? `Geri al: ${undoStack[undoStack.length - 1].label}` : 'Geri alınacak işlem yok'}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-teal-400 disabled:opacity-40"
-              >
-                <Undo2 className="w-3.5 h-3.5" /> Geri Al{undoStack.length ? ` (${undoStack.length})` : ''}
-              </button>
-              {selected.size > 0 && (
-                <button type="button" onClick={clearSelection} className="px-2 py-1.5 text-slate-600 hover:underline">
-                  Seçimi temizle ({selected.size})
-                </button>
-              )}
-              <span className="text-slate-500 min-w-0" aria-live="polite">
-                {flash ||
-                  (selected.size > 0
-                    ? `${selected.size} hücre seçili: bir damgaya dokunun.`
-                    : stamp
-                      ? `“${stampLabel(stamp)}” damgası seçili: hücreye dokunun ya da sürükleyin.`
-                      : multi
-                        ? 'Hücrelere dokunarak seçin, sonra bir damgaya basın.'
-                        : 'Damga seçin ya da sürükleyerek / Shift+Tık ile aralık seçin.')}
-              </span>
-            </div>
-          </div>
+          {/* Stamp / brush bar (shared with the team schedule): stays visible while the page scrolls */}
+          <GridEditToolbar
+            ed={ed}
+            testPrefix="quick"
+            stampLabel={stampLabel}
+            onRefresh={result ? refreshSchedule : undefined}
+            refreshing={refreshing}
+            stamps={[
+              { st: 'Yİ', text: 'İzin' },
+              { st: 'R', text: 'Rapor' },
+              { st: 'B', text: 'Boş' },
+              ...draft.shifts.map((x) => ({ st: x.id, text: x.label })),
+              { st: 'CLEAR', text: 'Temizle' },
+            ].map((o) => ({ ...o, ...(o.st === 'CLEAR' ? {} : codeColor(draft.shifts, o.st)) }))}
+          />
 
           {/* Scrolls both ways; names and dates stay pinned. */}
           <div
@@ -1326,14 +1103,12 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                       {matrix[p].map((cell, d) => {
                         const isManual = Boolean(draft.manual[name]?.[dates[d]]);
                         const col = codeColor(draft.shifts, cell.code);
-                        const isSel = selected.has(keyOf(p, d));
+                        const isSel = ed.isSelected(p, d);
                         return (
                           <td key={dates[d]} className="p-0 border-b border-slate-100">
                             <button
                               type="button"
-                              onClick={() => handleCellClick(p, d)}
-                              onPointerDown={(e) => handleCellPointerDown(e, p, d)}
-                              onPointerEnter={() => handleCellPointerEnter(p, d)}
+                              {...ed.cellProps(p, d)}
                               aria-pressed={isSel || undefined}
                               data-p={p}
                               data-d={d}
@@ -1341,10 +1116,10 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                               data-code={cell.code}
                               className={`relative w-full min-w-[2.6rem] h-9 px-0.5 text-[11px] font-semibold truncate focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                                 days[d].weekendLike && !cell.code ? 'bg-rose-50/40' : ''
-                              } ${cell.forced ? 'italic' : ''} ${isSel ? 'ring-2 ring-inset ring-indigo-600' : ''} ${
+                              } ${cell.forced ? 'italic' : ''} ${
                                 stamp ? 'cursor-copy' : 'cursor-pointer'
                               }`}
-                              style={isSel ? { background: '#e0e7ff', color: '#1e1b4b' } : cell.code ? { background: col.bg, color: col.fg } : undefined}
+                              style={isSel ? SELECTED_CELL_STYLE : cell.code ? { background: col.bg, color: col.fg } : undefined}
                             >
                               {cell.code ? (
                                 cellText(cell, draft.shortNames) || <span className="sr-only">{codeLabel(draft.shifts, cell.code)}</span>

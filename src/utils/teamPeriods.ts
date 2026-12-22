@@ -54,7 +54,8 @@ export function generateTeamRange(
   team: Team,
   start: string,
   end: string,
-  historyFor: (monthKey: string) => BalanceHistory | undefined
+  historyFor: (monthKey: string) => BalanceHistory | undefined,
+  opts: { seed?: number } = {}
 ): RangeGenerateResult {
   const dates = expandDateRange(start, end);
   const months = Array.from(new Set(dates.map(monthKeyOf)));
@@ -93,7 +94,7 @@ export function generateTeamRange(
     team.rules,
     virtual,
     historyFor(monthKeyOf(start)),
-    { carryNightIds, prevLast }
+    { carryNightIds, prevLast, seed: opts.seed }
   );
 
   // Write back into the months.

@@ -144,6 +144,8 @@ export interface QuickListResult {
   balance?: QuickBalance;
   warnings: string[];
   createdAt: string;
+  /** Seed of this version ("Çizelgeyi Yenile"); absent for the first one */
+  seed?: number;
 }
 
 export const QUICK_LIST_MAX_DAYS = 93;
@@ -794,6 +796,59 @@ export interface QuickEngineHooks {
   required?: number[];
   /** Extra cost when choosing who takes a shift (lower = preferred) */
   extraScore?: (p: number, d: number, shiftId: string, codeAt: (p: number, d: number) => QuickCode) => number;
+  /**
+   * "Çizelgeyi Yenile": a non-zero seed breaks near-ties in a different order, so the same
+   * rules give another valid schedule. Hard rules are checked as always.
+   */
+  seed?: number;
+}
+
+/** Short shortage count from the warnings ("… için yeterli kişi yok"). */
+const shortages = (warnings: string[]) => warnings.filter((w) => w.includes('yeterli kişi yok')).length;
+
+/**
+ * True when b keeps every hard line a holds: nobody (more) below owed hours, the same
+ * or a lower overtime rung, günaşırı gap within one (or no worse), free-day limit and
+ * daily headcounts no worse.
+ */
+export function holdsHardLines(a: { balance?: QuickBalance; warnings: string[] }, b: { balance?: QuickBalance; warnings: string[] }): boolean {
+  const x = a.balance;
+  const y = b.balance;
+  if (!x || !y) return true;
+  return (
+    (y.belowOwed ?? 0) <= (x.belowOwed ?? 0) &&
+    (y.overtimeRung ?? 0) <= (x.overtimeRung ?? 0) &&
+    y.alternateSpread <= Math.max(x.alternateSpread, 1) &&
+    y.offViolations <= x.offViolations &&
+    shortages(b.warnings) <= shortages(a.warnings)
+  );
+}
+
+/** Same codes in every cell? */
+export function sameCodes(a: QuickCell[][], b: QuickCell[][]): boolean {
+  return a.length === b.length && a.every((row, p) => row.length === b[p].length && row.every((c, d) => c.code === b[p][d].code));
+}
+
+/** Next seed after the one shown (seeds spread out so neighbours differ). */
+export const nextSeed = (prev?: number, i = 1) => (((prev ?? 0) + i * 2654435761) >>> 0) || 1;
+
+/**
+ * "Çizelgeyi Yenile": another schedule from the same rules and manual cells, different
+ * from the one shown and holding every hard line it held. null when no such version
+ * turns up within a few tries.
+ */
+export function generateQuickAlternative(
+  settings: QuickSettings,
+  manual: QuickManualMap,
+  shown: QuickListResult,
+  hooks: QuickEngineHooks = {},
+  tries = 12
+): QuickListResult | null {
+  for (let i = 1; i <= tries; i++) {
+    const r = generateQuickList(settings, manual, { ...hooks, seed: nextSeed(shown.seed, i) });
+    if (!sameCodes(r.cells, shown.cells) && holdsHardLines(shown, r)) return r;
+  }
+  return null;
 }
 
 export function generateQuickList(settings: QuickSettings, manual: QuickManualMap, hooks: QuickEngineHooks = {}): QuickListResult {
@@ -967,9 +1022,19 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     for (let x = d - 1; x >= 0 && (cells[p][x].code === '' || cells[p][x].code === 'Nİ'); x--) k++;
     return k;
   };
+  const seed = hooks.seed ? Math.floor(hooks.seed) >>> 0 : 0;
+  const codeHash = (c: string) => [...c].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  /** Stable pseudo-random 0..1 per (seed, person, day, shift); 0 without a seed. */
+  const jitter = (p: number, d: number, c: string) => {
+    if (!seed) return 0;
+    let h = (seed ^ Math.imul(p + 1, 73856093) ^ Math.imul(d + 1, 19349663) ^ codeHash(c)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
   const score = (p: number, d: number, c: QuickCode) => {
     const day = days[d];
-    let s = 0;
+    let s = jitter(p, d, c) * 40;
     if (day.weekendLike) {
       s += (wkDuties[p] - wkTarget[p]) * 100;
       if (wkDuties[p] === 0 && wkAvail[p] > 0) s -= 400;
@@ -1678,6 +1743,7 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     balance: report.balance,
     warnings: Array.from(new Set(warnings)).slice(0, 30),
     createdAt: new Date().toISOString(),
+    ...(hooks.seed ? { seed: hooks.seed } : {}),
   };
   result.summary = buildSummary(result, required, wkAvail, wkTarget);
   return result;

@@ -458,6 +458,8 @@ export interface GenerateOptions {
   carryNightIds?: string[];
   /** Each member's code on the day before the first day (next-day rules carry over) */
   prevLast?: Record<string, string>;
+  /** "Çizelgeyi Yenile": another order of near-ties (see QuickEngineHooks.seed) */
+  seed?: number;
 }
 
 /** Day of month for messages (calendar may be a renumbered week range). */
@@ -650,6 +652,7 @@ export function generateFairSchedule(
     maxOvertimeGap: rules.maxHourGap > 0 ? rules.maxHourGap : null,
   };
   const hooks: QuickEngineHooks = {
+    seed: options.seed,
     days: engineDays,
     required: engineRequired,
     hours: Object.fromEntries(rules.shifts.map((sh) => [sh.id, sh.hours])),
