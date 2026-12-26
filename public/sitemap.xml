@@ -2,7 +2,11 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://otomatikvardiya.com/</loc><lastmod>2026-12-22</lastmod><priority>1.0</priority></url>
   <url><loc>https://otomatikvardiya.com/hizli-liste</loc><lastmod>2026-12-22</lastmod><priority>0.9</priority></url>
-  <url><loc>https://otomatikvardiya.com/rehber</loc><lastmod>2026-12-22</lastmod><priority>0.9</priority></url>
+  <url><loc>https://otomatikvardiya.com/rehber</loc><lastmod>2026-12-26</lastmod><priority>0.9</priority></url>
+  <url><loc>https://otomatikvardiya.com/rehber/haftalik-izin-ve-vardiya-kurallari</loc><lastmod>2026-12-26</lastmod><priority>0.8</priority></url>
+  <url><loc>https://otomatikvardiya.com/rehber/yillik-izin-ve-fazla-mesai-hesabi</loc><lastmod>2026-12-26</lastmod><priority>0.8</priority></url>
+  <url><loc>https://otomatikvardiya.com/rehber/vardiyali-calisma-listesi-hazirlama</loc><lastmod>2026-12-26</lastmod><priority>0.8</priority></url>
+  <url><loc>https://otomatikvardiya.com/sss</loc><lastmod>2026-12-26</lastmod><priority>0.7</priority></url>
   <url><loc>https://otomatikvardiya.com/hakkimizda</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://otomatikvardiya.com/iletisim</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://otomatikvardiya.com/gizlilik-politikasi</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>

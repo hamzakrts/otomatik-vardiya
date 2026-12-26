@@ -26,12 +26,21 @@ import { calcHoursBetween } from './shifts';
 /* ------------------------------------------------------------------ */
 
 /** Nİ vardiya sonrası boş gün · Yİ izin · R rapor · B çalışmasın · NOT serbest not */
-export type QuickSpecial = '' | 'Nİ' | 'Yİ' | 'R' | 'B' | 'NOT';
+export type QuickSpecial = '' | 'Nİ' | 'Yİ' | 'R' | 'B' | 'NOT' | 'Hİ';
 /** A special code or a shift id (G, N, A, A2, …) */
 export type QuickCode = string;
 
 /** "Sonraki gün için özel durum": nothing, a free day, or a fixed shift */
 export type QuickNextDay = 'auto' | 'off' | string;
+
+/**
+ * Per-person weekly leave pattern ("Haftalık izin gün sayısı"):
+ * - '1'        : one weekday (Mon–Fri) off each week
+ * - '2'        : two random weekdays off each week
+ * - 'weekend'  : the weekend (Sat–Sun) is the weekly leave
+ * - 'random'   : no forced weekly day; leave is spread by the monthly balance (default)
+ */
+export type QuickLeaveMode = '1' | '2' | 'weekend' | 'random';
 
 export interface QuickShift {
   /** G = gündüz, N = gece, A / A2 / A3… = ara vardiyalar */
@@ -78,6 +87,11 @@ export interface QuickSettings {
   maxDaysOff?: number | null;
   /** Largest allowed overtime gap between people, in hours (empty / 0 = automatic) */
   maxOvertimeGap?: number | null;
+  /**
+   * Per-person weekly leave pattern, by person name (same keying as prevLast).
+   * Missing or 'random' = today's behaviour (no forced weekly leave day).
+   */
+  leaveModes?: Record<string, QuickLeaveMode>;
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -237,6 +251,7 @@ const SPECIAL_LABEL: Record<Exclude<QuickSpecial, ''>, string> = {
   R: 'Rapor',
   B: 'Boş (çalışmasın)',
   NOT: 'Not',
+  'Hİ': 'Haftalık izin',
 };
 const SPECIAL_SHORT: Record<Exclude<QuickSpecial, ''>, string> = {
   'Nİ': 'Nİ',
@@ -244,6 +259,7 @@ const SPECIAL_SHORT: Record<Exclude<QuickSpecial, ''>, string> = {
   R: 'Rapor',
   B: 'Boş',
   NOT: 'Not',
+  'Hİ': 'Hİ',
 };
 const SPECIAL_COLOR: Record<QuickSpecial, { bg: string; fg: string }> = {
   '': { bg: '#ffffff', fg: '#94a3b8' },
@@ -252,6 +268,7 @@ const SPECIAL_COLOR: Record<QuickSpecial, { bg: string; fg: string }> = {
   R: { bg: '#ffedd5', fg: '#9a3412' },
   B: { bg: '#ffe4e6', fg: '#9f1239' },
   NOT: { bg: '#fae8ff', fg: '#701a75' },
+  'Hİ': { bg: '#ccfbf1', fg: '#115e59' },
 };
 const SHIFT_COLORS: Record<string, { bg: string; fg: string }> = {
   G: { bg: '#e0f2fe', fg: '#0c4a6e' },
@@ -382,7 +399,7 @@ export function alternateWarnings(settings: QuickSettings, cells: QuickCell[][],
 }
 
 /** Codes that are not the generator's choice (izin, rapor, not, boş): they end a free-day run. */
-const UNAVAILABLE: QuickCode[] = ['Yİ', 'R', 'NOT', 'B'];
+const UNAVAILABLE: QuickCode[] = ['Yİ', 'R', 'NOT', 'B', 'Hİ'];
 
 interface PersonMix {
   duty: number[];
@@ -1004,14 +1021,58 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   }
   warnings.push(...conflicts.map((w) => w.replace(/^(.+?): (\d\d\.\d\d\.\d{4}) için/, (m, who, date) => (date === fmt(dates[0]) && prevByLower.has(lower(who)) ? `${who}: önceki dönemin son günü nedeniyle ${date} için` : m))));
 
-  // Hours owed: weekday hours minus excused days (izin, rapor, not).
-  const required =
-    hooks.required ?? names.map((_, p) => days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0));
+  // Weekly leave ("Haftalık izin gün sayısı"): place forced Hİ rest days per person
+  // before the fill, so owed hours and availability already reflect them. A missing
+  // mode or 'random' keeps today's behaviour (no forced weekly day).
+  const leaveByLower = new Map(Object.entries(settings.leaveModes ?? {}).map(([k, v]) => [lower(k), v]));
+  if ([...leaveByLower.values()].some((m) => m && m !== 'random')) {
+    const leaveSeed = hooks.seed ? Math.floor(hooks.seed) >>> 0 : 0;
+    const lpick = (p: number, w: number, k: number) => {
+      let h = ((leaveSeed + 0x9e3779b9) ^ Math.imul(p + 1, 2654435761) ^ Math.imul(w + 1, 40503) ^ Math.imul(k + 1, 1013904223)) >>> 0;
+      h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+      h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    // Group day indices into weeks (a new week begins on Monday / at the first day).
+    const weeks: number[][] = [];
+    for (let d = 0; d < D; d++) {
+      if (d === 0 || days[d].weekday === 0) weeks.push([]);
+      weeks[weeks.length - 1].push(d);
+    }
+    const placeRest = (p: number, d: number) => {
+      const c = cells[p][d];
+      if (c.manual || c.forced || c.code !== '') return;
+      cells[p][d] = { code: 'Hİ', forced: true };
+    };
+    for (let p = 0; p < n; p++) {
+      const mode = leaveByLower.get(lower(names[p]));
+      if (!mode || mode === 'random') continue;
+      weeks.forEach((wk, w) => {
+        if (mode === 'weekend') {
+          wk.forEach((d) => {
+            if (days[d].weekendLike && cells[p][d].code === '' && !cells[p][d].manual && !cells[p][d].forced) placeRest(p, d);
+          });
+          return;
+        }
+        const need = mode === '2' ? 2 : 1;
+        const open = wk
+          .filter((d) => !days[d].weekendLike && days[d].weekday <= 4 && cells[p][d].code === '' && !cells[p][d].manual && !cells[p][d].forced)
+          .map((d, i) => ({ d, r: lpick(p, w, i) }))
+          .sort((a, b) => a.r - b.r);
+        for (let i = 0; i < Math.min(need, open.length); i++) placeRest(p, open[i].d);
+      });
+    }
+  }
+
+  // Hours owed: weekday hours minus excused days (izin, rapor, not) and weekly leave (Hİ).
+  const required = (
+    hooks.required ?? names.map((_, p) => days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0))
+  ).map((base, p) => base - days.reduce((acc, day, d) => acc + (code(p, d) === 'Hİ' ? day.requiredHours : 0), 0));
 
   // Weekend balance target: share of weekend slots by available weekend days.
   const limitAlt = alternateLimit(settings.maxAlternate);
   const wkAvail = names.map((_, p) =>
-    days.reduce((acc, day, d) => acc + (day.weekendLike && !['Yİ', 'R', 'NOT', 'B'].includes(code(p, d)) ? 1 : 0), 0)
+    days.reduce((acc, day, d) => acc + (day.weekendLike && !['Yİ', 'R', 'NOT', 'B', 'Hİ'].includes(code(p, d)) ? 1 : 0), 0)
   );
   const wkSlots = days.reduce((acc, day, d) => acc + (day.weekendLike ? shifts.reduce((a, s) => a + needOf(d, s), 0) : 0), 0);
   const sumAvail = wkAvail.reduce((a, b) => a + b, 0);
@@ -1818,9 +1879,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   return result;
 }
 
-/** Owed hours per person: the days' owed hours minus izin, rapor and not days. */
+/** Owed hours per person: the days' owed hours minus izin, rapor, not and weekly leave (Hİ) days. */
 function requiredOf(r: QuickListResult, cells: QuickCell[][]): number[] {
-  return cells.map((row) => r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) ? 0 : day.requiredHours), 0));
+  return cells.map((row) => r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) || row[d].code === 'Hİ' ? 0 : day.requiredHours), 0));
 }
 
 function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[], wkTarget?: number[]): QuickSummaryRow[] {
@@ -1830,7 +1891,7 @@ function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[
     const row = r.cells[p];
     const counts = Object.fromEntries(ids.map((id) => [id, row.filter((c) => c.code === id).length])) as Record<string, number>;
     const worked = row.reduce((a, c) => a + (r.hours[c.code] ?? 0), 0);
-    const req = required ? required[p] : r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) ? 0 : day.requiredHours), 0);
+    const req = required ? required[p] : r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) || row[d].code === 'Hİ' ? 0 : day.requiredHours), 0);
     const prev = r.summary[p];
     return {
       name,
@@ -1972,6 +2033,7 @@ export function shiftLegendFor(shifts: QuickShift[], short?: QuickShortNames): s
   });
   parts.push(`${tag('Nİ')} = Vardiya sonrası boş gün (nöbet izni)`);
   parts.push(`${tag('B')} = Boş (çalışmasın)`);
+  parts.push(`${tag('Hİ')} = Haftalık izin`);
   return parts.join(' · ');
 }
 const byLabel = (shifts: QuickShift[], id: string) => shifts.find((s) => s.id === id)?.label ?? id;
@@ -2059,7 +2121,7 @@ export function planQuickListImport(r: QuickListResult, team: Team): QuickImport
   // no same hours) is added to its rules with the list's name, hours and head counts.
   const usedCodes = new Set(teamShifts.map((s) => s.code));
   const newShifts: ShiftDefinition[] = [];
-  const codeMap: Record<string, string> = { '': '', 'Nİ': 'Nİ', 'Yİ': 'Yİ', R: 'R', B: 'B', NOT: 'Yİ' };
+  const codeMap: Record<string, string> = { '': '', 'Nİ': 'Nİ', 'Yİ': 'Yİ', R: 'R', B: 'B', NOT: 'Yİ', 'Hİ': 'Hİ' };
   for (const q of r.settings.shifts) {
     let target: ShiftDefinition | undefined;
     if (q.kind === 'day') target = sameName(q) ?? day;

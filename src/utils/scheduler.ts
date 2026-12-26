@@ -27,6 +27,7 @@ import {
   QuickCell,
   QuickDayInfo,
   QuickEngineHooks,
+  QuickLeaveMode,
   QuickManualMap,
   QuickSettings,
   QuickShift,
@@ -70,7 +71,7 @@ export function isShiftNight(code: string, shifts: ShiftDefinition[]): boolean {
 }
 
 export function isSpecialOffCode(code: string): boolean {
-  return code === 'Nİ' || code === 'Yİ' || code === 'R' || code === 'B';
+  return code === 'Nİ' || code === 'Yİ' || code === 'R' || code === 'B' || code === 'Hİ';
 }
 
 export function getShiftHoursById(code: string, shifts: ShiftDefinition[]): number {
@@ -309,14 +310,17 @@ export function computeScheduleStats(
 
     for (const day of calendarDays) {
       const code = row[day.day]?.code ?? '';
-      // Hızlı Liste rule: izin and rapor days owe nothing; worked = shift hours only.
-      if (code !== 'Yİ' && code !== 'R') requiredHours += dayOwedHours(day);
+      // Hızlı Liste rule: izin, rapor and haftalık izin days owe nothing; worked = shift hours only.
+      if (code !== 'Yİ' && code !== 'R' && code !== 'Hİ') requiredHours += dayOwedHours(day);
       if (code === 'R') {
         reportDays += 1;
         // Weekday rapor is worth that day's owed hours; on a weekend or holiday it is 0.
         reportHours += dayOwedHours(day);
       } else if (code === 'Nİ') {
         restDays += 1;
+      } else if (code === 'Hİ') {
+        // Haftalık izin: weekly rest day, 0 h worked and no owed hours.
+        blankOffDays += 1;
       } else if (code === 'Yİ') {
         annualLeaveDays += 1;
         // Weekday izin is worth that day's owed hours (8, arife 5); izin falling on a
@@ -654,6 +658,9 @@ export function generateFairSchedule(
     maxDaysOff: rules.maxConsecutiveDaysOff >= 1 ? Math.floor(rules.maxConsecutiveDaysOff) : null,
     // 0 = automatic (one longest shift)
     maxOvertimeGap: rules.maxHourGap > 0 ? rules.maxHourGap : null,
+    leaveModes: Object.fromEntries(
+      activeMembers.map((m, p) => [engineNames[p], (m.weeklyLeaveMode ?? 'random') as QuickLeaveMode])
+    ),
   };
   const hooks: QuickEngineHooks = {
     seed: options.seed,

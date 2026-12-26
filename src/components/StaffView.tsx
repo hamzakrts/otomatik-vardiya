@@ -266,7 +266,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] text-xs border-collapse">
+              <table className="w-full min-w-[640px] text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <th className="w-10 px-3 py-2.5 text-center">
@@ -281,6 +281,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
                     <th className="text-left px-3 py-2.5 font-semibold">Ad Soyad</th>
                     <th className="text-left px-3 py-2.5 font-semibold">Bağlantı</th>
                     <th className="text-center px-3 py-2.5 font-semibold">Nöbet Muaf</th>
+                    <th className="text-center px-3 py-2.5 font-semibold">Haftalık İzin</th>
                     <th className="text-center px-3 py-2.5 font-semibold">Durum</th>
                     <th className="text-right px-4 py-2.5 font-semibold">Ekipten Çıkar</th>
                   </tr>
@@ -326,6 +327,23 @@ export const StaffView: React.FC<StaffViewProps> = ({
                             className="w-4 h-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600 cursor-pointer"
                             aria-label={`${m.name} nöbet muafiyeti`}
                           />
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          <select
+                            value={m.weeklyLeaveMode ?? 'random'}
+                            onChange={(e) => {
+                              const v = e.target.value as TeamMember['weeklyLeaveMode'];
+                              onUpdateMember(m.id, { weeklyLeaveMode: v === 'random' ? undefined : v });
+                            }}
+                            className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer"
+                            aria-label={`${m.name} haftalık izin gün sayısı`}
+                            title="Haftalık izin gün sayısı"
+                          >
+                            <option value="random">Rastgele</option>
+                            <option value="1">Hafta içi 1 gün</option>
+                            <option value="2">Hafta içi 2 gün</option>
+                            <option value="weekend">Hafta sonu</option>
+                          </select>
                         </td>
                         <td className="px-3 py-3 text-center">
                           <button

@@ -2,6 +2,10 @@ export type PublicPageId =
   | 'home'
   | 'hizli-liste'
   | 'rehber'
+  | 'rehber-haftalik-izin'
+  | 'rehber-yillik-mesai'
+  | 'rehber-liste-hazirlama'
+  | 'sss'
   | 'hakkimizda'
   | 'iletisim'
   | 'gizlilik'
@@ -18,6 +22,10 @@ export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
   home: '/',
   'hizli-liste': '/hizli-liste',
   rehber: '/rehber',
+  'rehber-haftalik-izin': '/rehber/haftalik-izin-ve-vardiya-kurallari',
+  'rehber-yillik-mesai': '/rehber/yillik-izin-ve-fazla-mesai-hesabi',
+  'rehber-liste-hazirlama': '/rehber/vardiyali-calisma-listesi-hazirlama',
+  sss: '/sss',
   hakkimizda: '/hakkimizda',
   iletisim: '/iletisim',
   gizlilik: '/gizlilik-politikasi',
@@ -35,6 +43,10 @@ export const PUBLIC_PAGE_LABEL: Record<PublicPageId, string> = {
   home: 'Ana Sayfa',
   'hizli-liste': 'Hızlı Liste Oluştur',
   rehber: 'Rehber',
+  'rehber-haftalik-izin': 'Haftalık İzin ve Vardiya Kuralları',
+  'rehber-yillik-mesai': 'Yıllık İzin ve Fazla Mesai Hesabı',
+  'rehber-liste-hazirlama': 'Vardiya Listesi Hazırlama',
+  sss: 'Sıkça Sorulan Sorular',
   hakkimizda: 'Hakkımızda',
   iletisim: 'İletişim',
   gizlilik: 'Gizlilik Politikası',
@@ -49,6 +61,9 @@ export const PUBLIC_PAGE_LABEL: Record<PublicPageId, string> = {
 
 /** Middle breadcrumb step for grouped pages. */
 export const PUBLIC_PAGE_SECTION: Partial<Record<PublicPageId, string>> = {
+  'rehber-haftalik-izin': 'Rehber',
+  'rehber-yillik-mesai': 'Rehber',
+  'rehber-liste-hazirlama': 'Rehber',
   gizlilik: 'Yasal',
   kullanim: 'Yasal',
   'topic-adalet': 'Konular',
@@ -71,6 +86,22 @@ export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description
   rehber: {
     title: 'Rehber · Otomatik Vardiya',
     description: 'Hızlı liste, ekip kurulumu, boş çizelge, elle düzenleme, dönem seçimi ve sonraki gün kurallarının adım adım anlatımı.',
+  },
+  'rehber-haftalik-izin': {
+    title: 'Haftalık İzin ve Vardiya Kuralları · Otomatik Vardiya',
+    description: 'Haftada 1 gün, 2 gün, hafta sonu ve aylık puantaja göre dağıtım: çalışan bazında haftalık izin düzeni nasıl seçilir, vardiya listesine nasıl yansır?',
+  },
+  'rehber-yillik-mesai': {
+    title: 'Yıllık İzin ve Fazla Mesai Hesabı · Otomatik Vardiya',
+    description: 'Yıllık izin hafta sonu ve resmî tatile denk geldiğinde 0 saat sayılır; fazla mesai farkı 8 saatlik merdiven mantığıyla kişiler arasında nasıl dengelenir?',
+  },
+  'rehber-liste-hazirlama': {
+    title: 'Vardiyalı Çalışma Listesi Hazırlama · Otomatik Vardiya',
+    description: 'Güvenlik, fabrika, çağrı merkezi, mağaza, lojistik ve sağlık gibi tüm sektörler için adım adım vardiya ve nöbet listesi hazırlama rehberi.',
+  },
+  sss: {
+    title: 'Sıkça Sorulan Sorular · Otomatik Vardiya',
+    description: 'Otomatik Vardiya ücretsiz mi, hangi sektörlerde kullanılır, haftalık izin ve fazla mesai nasıl hesaplanır? En çok sorulan soruların kısa yanıtları.',
   },
   hakkimizda: { title: 'Hakkımızda · Otomatik Vardiya', description: 'Otomatik Vardiya’nın amacı, ilkeleri ve kimler için geliştirildiği.' },
   iletisim: { title: 'İletişim · Otomatik Vardiya', description: 'Soru, öneri ve geri bildirimleriniz için iletisim@otomatikvardiya.com adresine yazın.' },
@@ -294,6 +325,121 @@ export const TOPIC_ARTICLES: TopicArticle[] = [
       },
     ],
   },
+  {
+    id: 'rehber-haftalik-izin',
+    kicker: 'Rehber · Haftalık İzin',
+    title: 'Haftalık İzin ve Vardiya Kuralları',
+    shortDesc:
+      'Çalışan bazında haftalık izin düzeni: haftada 1 gün, haftada 2 gün, hafta sonu ve aylık puantaja göre dağıtım seçeneklerinin tümü nasıl çalışır?',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Her çalışanın haftalık dinlenme düzeni aynı olmak zorunda değildir. Otomatik Vardiya, her kişi için ayrı bir “Haftalık izin gün sayısı” seçeneği sunar; böylece listeyi hazırlarken kiminin hafta içi, kiminin hafta sonu dinleneceğini tek tek belirleyebilirsiniz. Bu seçenekler hem hesapsız Hızlı Liste ekranında hem de ekip alanında aynı şekilde çalışır.',
+    sections: [
+      {
+        heading: 'Dört haftalık izin seçeneği',
+        paragraphs: [
+          'Her çalışanın adının yanındaki seçenekten o kişinin haftalık izin düzenini belirlersiniz. Dört seçenek vardır ve her biri çizelgeye farklı yansır:',
+        ],
+        bullets: [
+          '1 — Hafta içi 1 gün: Kişiye her hafta, hafta içi (Pazartesi–Cuma) günlerden birinde bir izin günü verilir.',
+          '2 — Hafta içi 2 gün: Kişiye her hafta, hafta içi günlerden rastgele seçilen iki izin günü verilir.',
+          'Hafta sonu: Kişinin haftalık izni hafta sonuna (Cumartesi–Pazar) denk getirilir.',
+          'Rastgele: Haftalık sabit bir gün zorlanmaz; izin günleri ay boyunca zorunlu, çalışılan ve fazla mesai dengesine göre dağıtılır. Varsayılan davranış budur.',
+        ],
+      },
+      {
+        heading: 'Hangi düzeni kime verelim?',
+        paragraphs: [
+          'Hafta içi 1 veya 2 gün seçenekleri, dinlenme gününün belirli bir aralığa düşmesi gereken kişiler için uygundur. Hafta sonu seçeneği, idari kadro ya da hafta sonu daha az çalışması beklenen personel için kullanışlıdır. Kurum düzeniniz belirli bir gün zorunluluğu getirmiyorsa Rastgele seçeneği en dengeli sonucu verir: motor izinleri, kimsenin yükü diğerlerinden fazla olmayacak şekilde kendisi yayar.',
+          'Seçimi sonradan değiştirip listeyi yeniden oluşturabilirsiniz. “Çizelgeyi Yenile” dediğinizde de bu seçenekler korunur; yalnızca aynı kurallar içinde farklı bir dağıtım denenir.',
+        ],
+      },
+      {
+        heading: 'İzin günü puantaja nasıl yansır?',
+        paragraphs: [
+          'Haftalık izin günü, o kişinin o gün için zorunlu saatinden düşülür; yani dinlenme günü fazla mesai farkını olumsuz etkilemez. Böylece daha çok izin alan biriyle daha az izin alan biri, çalıştıkları saate göre adil biçimde kıyaslanır. Fazla mesai sütunu yine yalnızca çalışılan saat ile zorunlu saat arasındaki farkı gösterir.',
+          'Bu düzen, yıllık izin kuralıyla çakışmaz: Yıllık izin hafta sonuna veya resmî tatile denk geldiğinde zaten 0 saat sayılır. Haftalık izin ise kişinin düzenli dinlenme günüdür ve bu kuralın yerine geçmez, onunla birlikte çalışır.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'rehber-yillik-mesai',
+    kicker: 'Rehber · İzin ve Mesai',
+    title: 'Yıllık İzin ve Fazla Mesai Hesabı',
+    shortDesc:
+      'Yıllık izin hafta sonu ve resmî tatilde neden 0 saat sayılır, fazla mesai farkı 8 saatlik merdiven mantığıyla kişiler arasında nasıl dengelenir?',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiyalı bir listede en çok tartışılan konu, kimin ne kadar fazla çalıştığıdır. Otomatik Vardiya bunu “çalışılan saat eksi zorunlu saat” olarak tek bir sayıya indirger ve dağıtımı bu farkı kişiler arasında olabildiğince eşitleyecek şekilde yapar.',
+    sections: [
+      {
+        heading: 'Zorunlu saat nasıl bulunur?',
+        paragraphs: [
+          'Her günün bir zorunlu saati vardır: hafta içi günler 8 saat, arife günleri 5 saat, hafta sonları ve resmî tatiller 0 saat. Bir kişinin dönemdeki zorunlu saati, bu günlerin toplamıdır. İzin, rapor ve not günleri kişinin zorunlu saatinden düşülür; böylece izinli olduğu gün için fazladan çalışması beklenmez.',
+        ],
+      },
+      {
+        heading: 'Yıllık izin hafta sonu ve tatilde 0 saattir',
+        paragraphs: [
+          'Yıllık izin yalnızca normalde çalışılması gereken günlerde saat düşürür. Hafta sonuna veya resmî tatile denk gelen bir yıllık izin günü 0 saat sayılır; çünkü o gün için zaten çalışma yükümlülüğü yoktur. Bu kural, hafta sonu bir çalışan yıllık izne ayrılmış görünse bile onun puantajını haksız yere şişirmeyi önler.',
+        ],
+      },
+      {
+        heading: 'Fazla mesai farkı ve 8 saatlik merdiven',
+        paragraphs: [
+          'Fazla mesai = çalışılan saat − zorunlu saat. Pozitif değer, kişinin zorunludan fazla çalıştığını gösterir. Dağıtım, bu farkı tüm çalışanlar için birbirine yaklaştırmaya çalışır.',
+          'Vardiya saatleri çoğu zaman 8’in katı olduğundan (8, 16, 24 saat), fark da doğal olarak 8 saatlik basamaklar hâlinde oluşur. Buna “8 saatlik merdiven” denir: motor, farkı sıfırdan başlayıp 8, 16, 24 … şeklinde en yakın basamakta tutmaya çalışır. Yönetici bir üst sınır belirlerse (örneğin 16 saat), dağıtım farkı o sınırın altında tutmaya uğraşır; tutturamazsa liste yine oluşturulur ve nedeni kişi bazında yazılır.',
+          '“En fazla fazla mesai farkı” değeri artık hesap açılışında sorulmaz; yönetici bu ayarı istediği zaman Profil ve Ayarlar ekranından değiştirebilir. Boş ya da 0 bırakmak “otomatik” demektir: motor en esnek dağıtımı seçer.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'rehber-liste-hazirlama',
+    kicker: 'Rehber · Uygulama',
+    title: 'Vardiyalı Çalışma Listesi Hazırlama',
+    shortDesc:
+      'Güvenlik, fabrika, çağrı merkezi, mağaza, lojistik ve sağlık gibi tüm sektörler için adım adım, pratik vardiya listesi hazırlama rehberi.',
+    readTime: '5 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'İster özel güvenlikte, ister fabrikada, çağrı merkezinde, mağazada, lojistikte ya da sağlıkta çalışın, iyi bir vardiya listesinin mantığı aynıdır: ihtiyacı doğru belirle, kuralları net koy, yükü adil dağıt. Aşağıdaki adımlar sektör fark etmeksizin işe yarar.',
+    sections: [
+      {
+        heading: '1. İhtiyacı belirleyin',
+        paragraphs: [
+          'Önce her vardiyada her gün kaç kişinin gerektiğini yazın. Gündüz ve gece ihtiyacı farklıysa ayrı ayrı girin; hafta sonu veya resmî tatillerde kadro değişiyorsa “Hafta sonu kişi” alanını doldurun. Çağrı merkezinde yoğun saatler için ara vardiya, fabrikada üç vardiya düzeni, güvenlikte 12/24 veya 24/48 gibi düzenler bu alanlarla kurulur.',
+        ],
+      },
+      {
+        heading: '2. Dönemi ve kuralları seçin',
+        paragraphs: [
+          'Listenin 1 hafta, 2 hafta, 1 ay ya da 3 ay olacağını belirleyin. Ardından dinlenme kurallarını koyun: gece nöbetinden sonra boş gün, art arda en fazla kaç günaşırı nöbet ve kişiler arasındaki en yüksek fazla mesai farkı. Bu kurallar bir kez ayarlanır, her dönemde aynı kalır.',
+        ],
+      },
+      {
+        heading: '3. Haftalık izin düzenini kişi bazında verin',
+        paragraphs: [
+          'Her çalışan için haftalık izin seçeneğini belirleyin: hafta içi 1 gün, hafta içi 2 gün, hafta sonu ya da rastgele. Örneğin mağazada hafta sonu yoğun olan bir personele hafta içi izin, idari bir çalışana hafta sonu izni verebilirsiniz. Bu seçenekler listeyi hazırlarken otomatik uygulanır.',
+        ],
+      },
+      {
+        heading: '4. Talepleri ve izinleri işaretleyin',
+        paragraphs: [
+          'Yıllık izin, rapor ve boşluk günlerini çizelgeye girin. Ekip alanında çalışanlar bu talepleri kendileri gönderebilir; onaylanan talepler çizelgeye kilitli olarak işlenir ve dağıtımda korunur. Elle girdiğiniz her hücre, listeyi yeniden oluştursanız bile değişmez.',
+        ],
+      },
+      {
+        heading: '5. Oluşturun, kontrol edin, paylaşın',
+        paragraphs: [
+          'Listeyi oluşturun ve özet satırını kontrol edin: nöbet, mesai ve fazla mesai farkı kişiler arasında dengeli mi? Beğenmezseniz “Çizelgeyi Yenile” ile aynı kurallar içinde farklı bir dağıtım deneyin. Son hâlini panoya kopyalayabilir, A4 yatay yazdırabilir veya CSV olarak indirebilirsiniz. Ekip alanında “Çalışanlarla Paylaş” dediğinizde liste ekibe açılır.',
+        ],
+      },
+    ],
+  },
 ];
 
 export interface SectorGroup {
@@ -406,5 +552,17 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     q: 'Verilerim nerede saklanıyor?',
     a: 'Hesaplar, ekip kayıtları, çizelgeler, talepler ve ekip mesajları bulut veritabanı Supabase üzerinde saklanır; böylece aynı hesapla farklı cihazlardan giriş yapabilirsiniz. Şifreler açık metin olarak tutulmaz. Kayıtlarınızın silinmesini İletişim sayfasından isteyebilirsiniz. Ayrıntılar Gizlilik Politikası sayfasında yer alır.',
+  },
+  {
+    q: 'Çalışan bazında haftalık izin düzeni verebilir miyim?',
+    a: 'Evet. Her çalışan için ayrı bir haftalık izin seçeneği belirleyebilirsiniz: hafta içi 1 gün, hafta içi 2 gün, hafta sonu ya da rastgele (aylık puantaja göre dağıtım). Bu seçenek hem hesapsız Hızlı Liste ekranında hem de ekip alanında bulunur ve listeyi hazırlarken otomatik uygulanır. Ayrıntılar Haftalık İzin ve Vardiya Kuralları rehberinde yer alır.',
+  },
+  {
+    q: 'Fazla mesai farkı nasıl hesaplanır?',
+    a: 'Fazla mesai, çalışılan saat ile zorunlu saat arasındaki farktır. Hafta içi günler 8, arife 5, hafta sonu ve resmî tatiller 0 saat zorunludur; izin ve rapor günleri zorunlu saatten düşülür. Dağıtım bu farkı kişiler arasında 8 saatlik basamaklar hâlinde eşitlemeye çalışır. En yüksek fark sınırını yönetici, Profil ve Ayarlar ekranından belirler.',
+  },
+  {
+    q: 'Yıllık izin hafta sonuna denk gelirse ne olur?',
+    a: 'Hafta sonuna veya resmî tatile denk gelen yıllık izin günü 0 saat sayılır; çünkü o gün için zaten çalışma yükümlülüğü yoktur. Böylece yıllık izin puantajı haksız yere şişirmez.',
   },
 ];

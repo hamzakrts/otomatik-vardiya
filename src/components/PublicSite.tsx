@@ -473,6 +473,15 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                       {p}
                     </p>
                   ))}
+                  {sec.bullets && sec.bullets.length > 0 && (
+                    <ul className="list-disc pl-5 space-y-1.5 text-sm sm:text-[15px] text-slate-700">
+                      {sec.bullets.map((b, i) => (
+                        <li key={i} className="leading-relaxed">
+                          {b}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </section>
               ))}
 
@@ -626,8 +635,60 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   Otomatik Dağıt düğmesi seçili dönemi kurallara göre doldurur. Günlere tıklayarak güne özel kişi sayısı ya da idari izin tanımlayabilir, bitince “Çalışanlarla Paylaş” ile listeyi ekibe yayınlayabilirsiniz. Ekip Mesajları sekmesinden fotoğraflı mesaj gönderebilir, Çetele ekranında yükü takip edebilirsiniz.
                 </p>
               </section>
+
+              <section className="pt-6 border-t border-slate-200 space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">Konu anlatımları ve kurallar</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Haftalık izin, yıllık izin, fazla mesai ve sektöre göre liste hazırlama konularını ayrı rehberlerde bulabilirsiniz:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(['rehber-haftalik-izin', 'rehber-yillik-mesai', 'rehber-liste-hazirlama', 'sss'] as PublicPageId[]).map((id) => (
+                    <a
+                      key={id}
+                      {...linkProps(id)}
+                      className="block text-left p-4 bg-white border border-slate-200 hover:border-teal-400 rounded-lg transition-colors"
+                    >
+                      <div className="text-sm font-semibold text-slate-900">{PUBLIC_PAGE_LABEL[id]}</div>
+                    </a>
+                  ))}
+                </div>
+              </section>
             </div>
 
+          </article>
+        )}
+
+        {/* FAQ PAGE */}
+        {page === 'sss' && (
+          <article className="max-w-[900px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
+            <header className="space-y-3">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
+                Sıkça Sorulan Sorular
+              </h1>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Otomatik Vardiya’nın ücret, kullanım alanı, haftalık izin, fazla mesai ve veri saklama konularında en çok sorulan sorularının kısa yanıtları.
+              </p>
+            </header>
+
+            <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200">
+              {FAQ_ITEMS.map((item) => (
+                <div key={item.q} className="p-4 sm:p-6 space-y-2">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">{item.q}</h2>
+                  <p className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">{item.a}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-teal-50/60 border border-teal-200/80 rounded-xl p-4 sm:p-6">
+              <p className="text-sm text-slate-700">Başka bir sorunuz mu var? Rehber sayfasında adım adım anlatımları bulabilirsiniz.</p>
+              <a
+                {...linkProps('rehber')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Rehbere Git
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
           </article>
         )}
 
@@ -956,7 +1017,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           <nav aria-label="Alt menü" className="grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-2 text-xs text-slate-600">
             <div className="space-y-2">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Araçlar</div>
-              {(['hizli-liste', 'topic-adalet', 'rehber'] as PublicPageId[]).map((id) => (
+              {(['hizli-liste', 'topic-adalet', 'rehber', 'sss'] as PublicPageId[]).map((id) => (
                 <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
                   {id === 'topic-adalet' ? 'Özellikler' : PUBLIC_PAGE_LABEL[id]}
                 </a>

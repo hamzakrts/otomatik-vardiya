@@ -33,11 +33,19 @@ export interface WorkArea {
   name: string;
 }
 
+/**
+ * Per-employee weekly leave pattern ("Haftalık izin gün sayısı"):
+ * '1' hafta içi 1 gün · '2' hafta içi 2 gün · 'weekend' hafta sonu · 'random' aylık dengeye göre (varsayılan).
+ */
+export type WeeklyLeaveMode = '1' | '2' | 'weekend' | 'random';
+
 export interface TeamMember {
   id: string;
   name: string;
   active: boolean;
   exemptFromNight: boolean;
+  /** Weekly leave pattern; missing = 'random' (today's behaviour). */
+  weeklyLeaveMode?: WeeklyLeaveMode;
   linkedUserId?: string;
   joinedViaCode?: boolean;
   /** Employees joining via team code require manager approval before entering the team */

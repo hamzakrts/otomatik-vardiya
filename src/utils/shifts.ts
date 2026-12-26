@@ -342,6 +342,13 @@ function baseCellDisplayInfo(
       toneClass: 'bg-rose-50 text-rose-800 font-semibold border-rose-200/80',
     };
   }
+  if (code === 'Hİ') {
+    return {
+      short: 'Hİ',
+      label: 'Haftalık İzin (0s)',
+      toneClass: 'bg-teal-50 text-teal-800 font-semibold border-teal-200/80',
+    };
+  }
   const shift = shifts.find((s) => s.id === code);
   if (shift) {
     if (shift.category === 'day') {
