@@ -214,7 +214,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       const cur = prev.leaveModes[name] ?? DEFAULT_LEAVE;
       const nextLeave: QuickLeave = { ...cur, ...patch };
       const next = { ...prev.leaveModes };
-      if (nextLeave.type === 'random') delete next[name];
+      // Keep the entry whenever it differs from the default so the chosen day count
+      // persists even while the type is Rastgele (the engine ignores random anyway).
+      if (nextLeave.type === 'random' && nextLeave.count === 1) delete next[name];
       else next[name] = nextLeave;
       return { ...prev, leaveModes: next };
     });
@@ -659,13 +661,12 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                 {names.map((n) => {
                   const lv = draft.leaveModes[n] ?? DEFAULT_LEAVE;
                   const selectCls =
-                    'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+                    'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer';
                   return (
                     <div key={n} className="flex flex-wrap items-center gap-2 py-1.5">
                       <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{n}</span>
                       <select
                         value={lv.count}
-                        disabled={lv.type === 'random'}
                         onChange={(e) => updateLeave(n, { count: Number(e.target.value) === 2 ? 2 : 1 })}
                         className={selectCls}
                         aria-label={`${n} haftalık izin günü sayısı`}

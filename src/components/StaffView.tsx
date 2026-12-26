@@ -339,12 +339,11 @@ export const StaffView: React.FC<StaffViewProps> = ({
                                 : 'random');
                             const curCount: 1 | 2 = m.weeklyLeaveCount ?? (m.weeklyLeaveMode === '2' ? 2 : 1);
                             const selCls =
-                              'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+                              'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer';
                             return (
                               <div className="flex items-center justify-center gap-1.5">
                                 <select
                                   value={curCount}
-                                  disabled={curType === 'random'}
                                   onChange={(e) =>
                                     onUpdateMember(m.id, {
                                       weeklyLeaveCount: Number(e.target.value) === 2 ? 2 : 1,
