@@ -243,6 +243,7 @@ export function createDefaultRules(shiftCount = 2): TeamRules {
   return {
     shiftCount,
     shifts: syncShiftsForCount(shiftCount),
+    weeklyHours: 40,
     maxHourGap: 16,
     maxConsecutiveAlternateNights: 2, // En fazla 2 günaşırı (N - Nİ - N - Nİ)
     maxConsecutiveDaysOff: 3, // Nöbetten çıkılan gün dahil en fazla 3 gün boş

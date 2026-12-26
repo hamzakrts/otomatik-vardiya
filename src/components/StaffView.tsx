@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Plus, Search, Trash2, UserCheck, UserMinus, Users, UserX } from 'lucide-react';
-import { Team, TeamMember } from '../types';
+import { Team, TeamMember, WeeklyLeaveCount } from '../types';
 
 interface StaffViewProps {
   team: Team;
@@ -337,16 +337,17 @@ export const StaffView: React.FC<StaffViewProps> = ({
                                 : m.weeklyLeaveMode === 'weekend'
                                 ? 'weekend'
                                 : 'random');
-                            const curCount: 1 | 2 = m.weeklyLeaveCount ?? (m.weeklyLeaveMode === '2' ? 2 : 1);
+                            const curCount: WeeklyLeaveCount = m.weeklyLeaveCount ?? (m.weeklyLeaveMode === '2' ? 2 : 1);
+                            const parseCount = (v: string): WeeklyLeaveCount => (v === 'random' ? 'random' : v === '2' ? 2 : 1);
                             const selCls =
                               'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer';
                             return (
                               <div className="flex items-center justify-center gap-1.5">
                                 <select
-                                  value={curCount}
+                                  value={String(curCount)}
                                   onChange={(e) =>
                                     onUpdateMember(m.id, {
-                                      weeklyLeaveCount: Number(e.target.value) === 2 ? 2 : 1,
+                                      weeklyLeaveCount: parseCount(e.target.value),
                                       weeklyLeaveType: curType,
                                       weeklyLeaveMode: undefined,
                                     })
@@ -355,8 +356,9 @@ export const StaffView: React.FC<StaffViewProps> = ({
                                   aria-label={`${m.name} haftalık izin günü sayısı`}
                                   title="Haftalık izin günü sayısı"
                                 >
-                                  <option value={1}>1 gün</option>
-                                  <option value={2}>2 gün</option>
+                                  <option value="1">1 gün</option>
+                                  <option value="2">2 gün</option>
+                                  <option value="random">Rastgele</option>
                                 </select>
                                 <select
                                   value={curType}

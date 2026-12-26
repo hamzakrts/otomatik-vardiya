@@ -11,10 +11,11 @@ import { HOURS_COLUMNS } from './summaryColumns';
 import type { MonthSchedule, ShiftDefinition, Team, TeamMember } from '../types';
 import {
   addDaysToDateStr,
+  dailyFullHours,
   FULL_DAY_OWED_HOURS,
   getCalendarBounds,
   getWeekdayIndexFromDateStr,
-  HALF_DAY_OWED_HOURS,
+  halfDayHoursFor,
   listSpecialDays,
   WEEKDAY_SHORT_TR,
 } from './calendar';
@@ -41,8 +42,10 @@ export type QuickNextDay = 'auto' | 'off' | string;
  * count is 1 or 2 and is ignored when type is 'random'.
  */
 export type QuickLeaveType = 'weekday' | 'weekend' | 'random';
+/** Day count per week: 1, 2, or 'random' (1 or 2, varying week to week). */
+export type QuickLeaveCount = 1 | 2 | 'random';
 export interface QuickLeave {
-  count: 1 | 2;
+  count: QuickLeaveCount;
   type: QuickLeaveType;
 }
 
@@ -77,6 +80,8 @@ export interface QuickSettings {
   /** "Vardiya programınız kaç günlük olacak?" — weekly lists run Monday → Sunday */
   period?: SchedulePeriod;
   shifts: QuickShift[];
+  /** "Haftalık zorunlu çalışma süresi" — weekly mandatory hours (default 40); spread over 5 weekdays. */
+  weeklyHours?: number;
   /**
    * Shift each person worked on the day before startDate (end of the previous list),
    * so that shift's next-day rule applies to day 1.
@@ -844,14 +849,15 @@ function holidaysOf(year: number) {
   return m;
 }
 
-export function dayInfo(dateStr: string): QuickDayInfo {
+export function dayInfo(dateStr: string, fullDayHours: number = QUICK_DAILY_HOURS): QuickDayInfo {
   const weekday = getWeekdayIndexFromDateStr(dateStr);
   const hol = holidaysOf(Number(dateStr.slice(0, 4))).get(dateStr);
   const isWeekend = weekday >= 5;
   const fullHoliday = Boolean(hol && !hol.halfDay);
   const weekendLike = isWeekend || fullHoliday;
-  // Same as the team's dayOwedHours: weekday 8, arife 5, weekend / resmî tatil 0.
-  const requiredHours = weekendLike ? 0 : hol?.halfDay ? HALF_DAY_OWED_HOURS : QUICK_DAILY_HOURS;
+  // Same rule as the team's dayOwedHours: weekday = fullDayHours, arife = scaled half day,
+  // weekend / resmî tatil 0. fullDayHours comes from the weekly mandatory hours (40 → 8).
+  const requiredHours = weekendLike ? 0 : hol?.halfDay ? halfDayHoursFor(fullDayHours) : fullDayHours;
   return { dateStr, weekday, weekendLike, holidayName: hol?.name, requiredHours };
 }
 
@@ -947,7 +953,8 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const shifts = settings.shifts;
   const byId = new Map(shifts.map((s) => [s.id, s]));
   const dates = listDates(settings.startDate, settings.endDate);
-  const days = hooks.days ?? dates.map(dayInfo);
+  const dayHours = dailyFullHours(settings.weeklyHours);
+  const days = hooks.days ?? dates.map((d) => dayInfo(d, dayHours));
   const D = dates.length;
   const hours: Record<string, number> = Object.fromEntries(shifts.map((s) => [s.id, hooks.hours?.[s.id] ?? shiftHoursOf(s)]));
   const needOf = (d: number, sh: QuickShift) => (hooks.need ? hooks.need(d, sh.id) : shiftNeed(sh, days[d].weekendLike));
@@ -1052,8 +1059,9 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
     for (let p = 0; p < n; p++) {
       const lv = leaveByLower.get(lower(names[p]));
       if (!lv || lv.type === 'random') continue;
-      const need = lv.count === 2 ? 2 : 1;
       weeks.forEach((wk, w) => {
+        // Day count: a fixed 1/2, or 'random' = 1 or 2, varying week to week (seeded).
+        const need = lv.count === 'random' ? (lpick(p, w, 99) < 0.5 ? 1 : 2) : lv.count === 2 ? 2 : 1;
         // weekday = Pazartesi–Cuma çalışma günleri; weekend = Cumartesi–Pazar.
         const pool = wk.filter((d) =>
           lv.type === 'weekend' ? days[d].weekday >= 5 : days[d].weekday <= 4 && !days[d].weekendLike
@@ -2075,7 +2083,7 @@ thead th{background:#f8fafc;font-weight:600}thead th span{font-weight:400;color:
 th.name{text-align:left;white-space:nowrap;background:#fff}.sum{font-weight:600;background:#f8fafc}
 .legend{margin-top:6px;font-size:9px;color:#334155}
 </style></head><body>
-<h1>${esc(title)}</h1><p>${esc(fmt(r.dates[0]))} – ${esc(fmt(r.dates[r.dates.length - 1]))} · ${r.settings.names.length} kişi · Zorunlu saat: hafta içi günler × ${QUICK_DAILY_HOURS} saat, arife ${HALF_DAY_OWED_HOURS} saat (resmî tatil düşülür; izin ve rapor hafta içinde zorunlu saatten düşer, hafta sonu ve tatilde 0 saat)</p>
+<h1>${esc(title)}</h1><p>${esc(fmt(r.dates[0]))} – ${esc(fmt(r.dates[r.dates.length - 1]))} · ${r.settings.names.length} kişi · Zorunlu saat: hafta içi günler × ${Math.round(dailyFullHours(r.settings.weeklyHours) * 10) / 10} saat, arife ${Math.round(halfDayHoursFor(dailyFullHours(r.settings.weeklyHours)) * 10) / 10} saat (resmî tatil düşülür; izin ve rapor hafta içinde zorunlu saatten düşer, hafta sonu ve tatilde 0 saat)</p>
 <table><thead><tr><th class="name">Ad Soyad</th>${head}${sumHead}</tr></thead><tbody>${body}</tbody></table>
 <div class="legend">${esc(shiftLegend(r, short))}</div>
 <script>window.addEventListener('load',function(){setTimeout(function(){window.print()},150)})</script>

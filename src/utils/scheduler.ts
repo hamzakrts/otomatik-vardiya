@@ -16,6 +16,7 @@ import {
 import {
   addDaysToDateStr,
   computeMonthlyWorkHours,
+  dailyFullHours,
   dayOwedHours,
   getWeekdayIndexFromDateStr,
   isTrackedSpecialDate,
@@ -76,7 +77,11 @@ export function isSpecialOffCode(code: string): boolean {
 
 /** A member's weekly leave for the engine, reading the new fields or the deprecated single field. */
 export function memberWeeklyLeave(m: TeamMember): QuickLeave {
-  if (m.weeklyLeaveType) return { count: m.weeklyLeaveCount === 2 ? 2 : 1, type: m.weeklyLeaveType };
+  if (m.weeklyLeaveType) {
+    const count: QuickLeave['count'] =
+      m.weeklyLeaveCount === 2 ? 2 : m.weeklyLeaveCount === 'random' ? 'random' : 1;
+    return { count, type: m.weeklyLeaveType };
+  }
   // Back-compat for the earlier single-field model.
   switch (m.weeklyLeaveMode) {
     case '1':
@@ -298,6 +303,7 @@ export function computeScheduleStats(
   summary: FairnessSummary;
 } {
   const activeMembers = members.filter((m) => m.active && m.approvalStatus !== 'pending');
+  const dailyFull = dailyFullHours(rules.weeklyHours);
   const shiftMap = new Map(rules.shifts.map((s) => [s.id, s]));
   const workAreas = rules.workAreas ?? [];
   const hasMultipleAreas = workAreas.length > 1;
@@ -327,11 +333,11 @@ export function computeScheduleStats(
     for (const day of calendarDays) {
       const code = row[day.day]?.code ?? '';
       // Hızlı Liste rule: izin, rapor and haftalık izin days owe nothing; worked = shift hours only.
-      if (code !== 'Yİ' && code !== 'R' && code !== 'Hİ') requiredHours += dayOwedHours(day);
+      if (code !== 'Yİ' && code !== 'R' && code !== 'Hİ') requiredHours += dayOwedHours(day, dailyFull);
       if (code === 'R') {
         reportDays += 1;
         // Weekday rapor is worth that day's owed hours; on a weekend or holiday it is 0.
-        reportHours += dayOwedHours(day);
+        reportHours += dayOwedHours(day, dailyFull);
       } else if (code === 'Nİ') {
         restDays += 1;
       } else if (code === 'Hİ') {
@@ -339,9 +345,9 @@ export function computeScheduleStats(
         blankOffDays += 1;
       } else if (code === 'Yİ') {
         annualLeaveDays += 1;
-        // Weekday izin is worth that day's owed hours (8, arife 5); izin falling on a
-        // Saturday, Sunday or resmî tatil is an empty day: 0 h, never an extra +8 h.
-        annualLeaveHours += dayOwedHours(day);
+        // Weekday izin is worth that day's owed hours; izin falling on a
+        // Saturday, Sunday or resmî tatil is an empty day: 0 h, never an extra full day.
+        annualLeaveHours += dayOwedHours(day, dailyFull);
       } else if (code === 'B') {
         blankOffDays += 1;
         // User requirement: requested blank/off day counts as 0 hours worked
@@ -395,7 +401,7 @@ export function computeScheduleStats(
   const hasBlankOffMembers = memberStats.some((s) => s.blankOffDays > 0);
 
   const { workDays, mandatoryHours: mandatoryMonthlyHours } =
-    computeMonthlyWorkHours(calendarDays);
+    computeMonthlyWorkHours(calendarDays, dailyFull);
 
   const hoursArr = comparisonPool.map((s) => s.totalHours);
   const minHours = hoursArr.length ? Math.min(...hoursArr) : 0;
@@ -637,7 +643,8 @@ export function generateFairSchedule(
 
   // Owed hours exactly as the team's tally counts them (computeMonthlyWorkHours; Yİ and R
   // count as worked hours), so the engine evens out the same "Mesai" the grid shows.
-  const dayOwed = dayOwedHours;
+  const dailyFull = dailyFullHours(rules.weeklyHours);
+  const dayOwed = (d: CalendarDay) => dayOwedHours(d, dailyFull);
   const engineDays: QuickDayInfo[] = calendarDays.map((day) => ({
     dateStr: day.dateStr,
     weekday: day.weekdayIndex,
@@ -669,6 +676,7 @@ export function generateFairSchedule(
     startDate: dates[0],
     endDate: dates[dates.length - 1],
     shifts: quickShifts,
+    weeklyHours: rules.weeklyHours,
     prevLast,
     maxAlternate: rules.maxConsecutiveAlternateNights >= 1 ? Math.floor(rules.maxConsecutiveAlternateNights) : null,
     maxDaysOff: rules.maxConsecutiveDaysOff >= 1 ? Math.floor(rules.maxConsecutiveDaysOff) : null,

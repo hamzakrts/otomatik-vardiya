@@ -14,6 +14,7 @@ interface ShiftRulesEditorProps {
 
 const SHIFT_COUNT_OPTIONS = [1, 2, 3, 4, 5, 6];
 const WORK_AREA_OPTIONS = [1, 2, 3, 4, 5, 6];
+const WEEKLY_HOURS_PRESETS = [40, 45, 48];
 
 export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
   rules,
@@ -75,8 +76,62 @@ export const ShiftRulesEditor: React.FC<ShiftRulesEditorProps> = ({
     });
   };
 
+  const weeklyHours = rules.weeklyHours ?? 40;
+  const isOtherWeekly = !WEEKLY_HOURS_PRESETS.includes(weeklyHours);
+  const dailyHours = Math.round((weeklyHours / 5) * 10) / 10;
+
   return (
     <div className={compact ? 'space-y-5' : 'space-y-6'}>
+      {/* Weekly mandatory work hours */}
+      <fieldset data-testid="weekly-hours">
+        <legend className="block text-xs font-semibold text-slate-800 mb-1.5">Haftalık zorunlu çalışma süresi</legend>
+        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Haftalık zorunlu çalışma süresi">
+          {WEEKLY_HOURS_PRESETS.map((h) => (
+            <button
+              key={h}
+              type="button"
+              role="radio"
+              aria-checked={weeklyHours === h}
+              onClick={() => onChange({ ...rules, weeklyHours: h })}
+              className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
+                weeklyHours === h ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-800 hover:border-teal-400'
+              }`}
+            >
+              {h} saat
+            </button>
+          ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isOtherWeekly}
+            onClick={() => onChange({ ...rules, weeklyHours: isOtherWeekly ? weeklyHours : 42 })}
+            className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
+              isOtherWeekly ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-800 hover:border-teal-400'
+            }`}
+          >
+            Diğer
+          </button>
+          {isOtherWeekly && (
+            <label className="flex items-center gap-1.5 text-xs text-slate-700">
+              <input
+                type="number"
+                min={1}
+                max={80}
+                step={1}
+                value={weeklyHours}
+                onChange={(e) => onChange({ ...rules, weeklyHours: Math.max(1, Math.min(80, Number(e.target.value) || 1)) })}
+                className="w-20 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                aria-label="Haftalık zorunlu çalışma süresi (saat)"
+              />
+              <span className="text-[11px] text-slate-500">saat</span>
+            </label>
+          )}
+        </div>
+        <p className="text-[11px] text-slate-500 mt-1.5">
+          Günlük zorunlu saat = haftalık süre ÷ 5 (şu an günde {dailyHours} saat). Aylık zorunlu saat ve fazla mesai bu değere göre hesaplanır; hafta sonu ve resmî tatiller 0 saattir.
+        </p>
+      </fieldset>
+
       {/* Schedule period length */}
       <fieldset data-testid="period-length">
         <legend className="block text-xs font-semibold text-slate-800 mb-1.5">{PERIOD_QUESTION}</legend>

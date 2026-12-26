@@ -35,6 +35,8 @@ export interface WorkArea {
 
 /** İzin tipi: hafta içi / hafta sonu / rastgele (aylık dengeye göre). */
 export type WeeklyLeaveType = 'weekday' | 'weekend' | 'random';
+/** Haftalık izin günü sayısı: 1, 2 ya da 'random' (haftadan haftaya 1–2 arası değişir). */
+export type WeeklyLeaveCount = 1 | 2 | 'random';
 /** @deprecated Tek alanlı eski model; artık weeklyLeaveType + weeklyLeaveCount kullanılıyor. */
 export type WeeklyLeaveMode = '1' | '2' | 'weekend' | 'random';
 
@@ -43,8 +45,8 @@ export interface TeamMember {
   name: string;
   active: boolean;
   exemptFromNight: boolean;
-  /** Haftalık izin günü sayısı (1 veya 2); eksik = 1. İzin tipi 'random' iken etkisizdir. */
-  weeklyLeaveCount?: 1 | 2;
+  /** Haftalık izin günü sayısı (1, 2 veya 'random'); eksik = 1. İzin tipi 'random' iken etkisizdir. */
+  weeklyLeaveCount?: WeeklyLeaveCount;
   /** Haftalık izin tipi; eksik = 'random' (bugünkü davranış, zorlanan gün yok). */
   weeklyLeaveType?: WeeklyLeaveType;
   /** @deprecated Eski tek alanlı model; geriye dönük uyumluluk için okunur. */
@@ -81,6 +83,8 @@ export interface DayOverride {
 export interface TeamRules {
   shiftCount: number; // 1, 2, 3, 4+
   shifts: ShiftDefinition[];
+  /** "Haftalık zorunlu çalışma süresi" — weekly mandatory hours (default 40); drives daily owed hours */
+  weeklyHours?: number;
   /** Maximum allowed hours spread between active comparable staff (default 16) */
   maxHourGap: number;
   /** Maximum consecutive alternating-day (every-other-day / günaşırı) night shifts allowed in a row (1 = no günaşırı, 2 = N-off-N-off, 3 = N-off-N-off-N-off, etc.) */

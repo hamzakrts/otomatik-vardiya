@@ -18,7 +18,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getCalendarBounds } from '../utils/calendar';
+import { dailyFullHours, DEFAULT_WEEKLY_HOURS, getCalendarBounds } from '../utils/calendar';
 import {
   buildBlankCells,
   cellText,
@@ -41,7 +41,6 @@ import {
   newMidShift,
   nextDayText,
   parseNames,
-  QUICK_DAILY_HOURS,
   QUICK_LIST_DRAFT_KEY,
   quickStore,
   QUICK_LIST_MAX_MID,
@@ -53,6 +52,7 @@ import {
   quickListToPrintableHtml,
   quickListToTsv,
   QuickLeave,
+  QuickLeaveCount,
   QuickLeaveType,
   QuickListResult,
   QuickManualMap,
@@ -99,6 +99,8 @@ interface Draft {
   startDate: string;
   endDate: string;
   shifts: QuickShift[];
+  /** "Haftalık zorunlu çalışma süresi" (saat); varsayılan 40. Günlük zorunlu saat = /5. */
+  weeklyHours: number;
   /** name → shift worked on the day before the first day (previous list's last day) */
   prevLast: Record<string, string>;
   /** prevLast was filled from a list made earlier on this device */
@@ -134,6 +136,7 @@ function defaultDraft(): Draft {
     startDate: r.start,
     endDate: r.end,
     shifts: defaultQuickShifts(),
+    weeklyHours: DEFAULT_WEEKLY_HOURS,
     prevLast: {},
     prevLastFromHistory: false,
     leaveModes: {},
@@ -162,6 +165,7 @@ function loadDraft(): Draft {
       if (!parsed.prevLast || typeof parsed.prevLast !== 'object') parsed.prevLast = {};
       if (!parsed.leaveModes || typeof parsed.leaveModes !== 'object') parsed.leaveModes = {};
       if (!parsed.shortNames || typeof parsed.shortNames !== 'object') parsed.shortNames = {};
+      if (typeof parsed.weeklyHours !== 'number' || !(parsed.weeklyHours > 0)) parsed.weeklyHours = DEFAULT_WEEKLY_HOURS;
       if (typeof parsed.maxAlternate !== 'number' || !(parsed.maxAlternate >= 1)) parsed.maxAlternate = null;
       if (typeof parsed.maxDaysOff !== 'number' || !(parsed.maxDaysOff >= 1)) parsed.maxDaysOff = null;
       if (typeof parsed.maxOvertimeGap !== 'number' || !(parsed.maxOvertimeGap > 0)) parsed.maxOvertimeGap = null;
@@ -189,8 +193,13 @@ const SPECIAL_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
   { code: 'B', label: 'Boş', hint: 'Bu gün vardiya yazılmasın' },
 ];
 
+/** "Haftalık zorunlu çalışma süresi" hazır seçenekleri (saat). */
+const WEEKLY_HOURS_PRESETS = [40, 45, 48];
+
 /** "Haftalık izin günü sayısı" ve izin tipi seçenekleri (kişiye özel). */
-const LEAVE_COUNT_OPTIONS: (1 | 2)[] = [1, 2];
+const LEAVE_COUNT_OPTIONS: QuickLeaveCount[] = [1, 2, 'random'];
+const LEAVE_COUNT_LABEL: Record<string, string> = { '1': '1 gün', '2': '2 gün', random: 'Rastgele' };
+const parseLeaveCount = (v: string): QuickLeaveCount => (v === 'random' ? 'random' : v === '2' ? 2 : 1);
 const LEAVE_TYPE_OPTIONS: { id: QuickLeaveType; label: string; hint: string }[] = [
   { id: 'random', label: 'Rastgele', hint: 'Sabit gün zorlamadan aylık dengeye göre dağıt' },
   { id: 'weekday', label: 'Hafta içi', hint: 'İzin günleri hafta içine (Pzt–Cum) gelir' },
@@ -255,19 +264,20 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       endDate: draft.endDate,
       period: draft.period,
       shifts: draft.shifts,
+      weeklyHours: draft.weeklyHours,
       prevLast,
       maxAlternate: draft.maxAlternate,
       maxDaysOff: draft.maxDaysOff,
       maxOvertimeGap: draft.maxOvertimeGap,
       leaveModes,
     };
-  }, [names, draft.period, draft.prevLast, draft.leaveModes, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff, draft.maxOvertimeGap]);
+  }, [names, draft.period, draft.prevLast, draft.leaveModes, draft.weeklyHours, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff, draft.maxOvertimeGap]);
   const settingsKey = JSON.stringify(settings);
 
   // A generated list only stays on screen while its settings are unchanged.
   const result = draft.result && JSON.stringify(draft.result.settings) === settingsKey ? draft.result : null;
   const dates = useMemo(() => listDates(draft.startDate, draft.endDate), [draft.startDate, draft.endDate]);
-  const days = useMemo(() => dates.map(dayInfo), [dates]);
+  const days = useMemo(() => dates.map((d) => dayInfo(d, dailyFullHours(draft.weeklyHours))), [dates, draft.weeklyHours]);
   const shiftById = useMemo(() => new Map(draft.shifts.map((s) => [s.id, s])), [draft.shifts]);
   const ruleShifts = draft.shifts.filter((s) => s.nextDay !== 'auto');
 
@@ -586,7 +596,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
   const labelCls = 'block text-xs font-medium text-slate-700 mb-1';
 
   const editingCell = editing ? draft.manual[editing.name]?.[editing.date] : undefined;
-  const editingDay = editing ? dayInfo(editing.date) : null;
+  const editingDay = editing ? dayInfo(editing.date, dailyFullHours(draft.weeklyHours)) : null;
   // Beside each person only Zorunlu · Çalışılan · Fazla Mesai (same component as the
   // team schedule); shift, nöbet, izin … counts are never rendered.
 
@@ -666,15 +676,15 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                     <div key={n} className="flex flex-wrap items-center gap-2 py-1.5">
                       <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{n}</span>
                       <select
-                        value={lv.count}
-                        onChange={(e) => updateLeave(n, { count: Number(e.target.value) === 2 ? 2 : 1 })}
+                        value={String(lv.count)}
+                        onChange={(e) => updateLeave(n, { count: parseLeaveCount(e.target.value) })}
                         className={selectCls}
                         aria-label={`${n} haftalık izin günü sayısı`}
                         title="Haftalık izin günü sayısı"
                       >
                         {LEAVE_COUNT_OPTIONS.map((c) => (
-                          <option key={c} value={c}>
-                            {c} gün
+                          <option key={String(c)} value={String(c)}>
+                            {LEAVE_COUNT_LABEL[String(c)]}
                           </option>
                         ))}
                       </select>
@@ -696,11 +706,60 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                 })}
               </div>
               <p className="text-[11px] text-slate-500 leading-snug">
-                Haftalık izin günü sayısı 1 veya 2’dir. Hafta içi = izin Pazartesi–Cuma’ya; Hafta sonu = Cumartesi–Pazar’a gelir. Rastgele = sabit gün zorlamadan aylık dengeye göre (gün sayısı etkisizdir). İzin günleri “Hİ” olarak işaretlenir; hafta içi izinde o günün zorunlu saati kişinin borcundan düşülür, yıllık izin hafta sonu/tatil 0 saat kuralıyla çakışmaz.
+                Haftalık izin günü sayısı 1 gün, 2 gün ya da Rastgele’dir (Rastgele = haftadan haftaya 1–2 gün değişir). Hafta içi = izin Pazartesi–Cuma’ya; Hafta sonu = Cumartesi–Pazar’a gelir. İzin tipi Rastgele = sabit gün zorlamadan aylık dengeye göre (gün sayısı etkisizdir). İzin günleri “Hİ” olarak işaretlenir; hafta içi izinde o günün zorunlu saati kişinin borcundan düşülür, yıllık izin hafta sonu/tatil 0 saat kuralıyla çakışmaz.
               </p>
             </div>
           </details>
         )}
+
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="text-sm font-medium text-slate-800 mb-1.5">Haftalık zorunlu çalışma süresi</legend>
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Haftalık zorunlu çalışma süresi">
+            {WEEKLY_HOURS_PRESETS.map((h) => (
+              <button
+                key={h}
+                type="button"
+                role="radio"
+                aria-checked={draft.weeklyHours === h}
+                onClick={() => set('weeklyHours', h)}
+                className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                  draft.weeklyHours === h ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-800 hover:border-teal-400'
+                }`}
+              >
+                {h} saat
+              </button>
+            ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!WEEKLY_HOURS_PRESETS.includes(draft.weeklyHours)}
+              onClick={() => set('weeklyHours', WEEKLY_HOURS_PRESETS.includes(draft.weeklyHours) ? 42 : draft.weeklyHours)}
+              className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                !WEEKLY_HOURS_PRESETS.includes(draft.weeklyHours) ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-800 hover:border-teal-400'
+              }`}
+            >
+              Diğer
+            </button>
+            {!WEEKLY_HOURS_PRESETS.includes(draft.weeklyHours) && (
+              <label className="flex items-center gap-1.5 text-sm text-slate-700">
+                <input
+                  type="number"
+                  min={1}
+                  max={80}
+                  step={1}
+                  value={draft.weeklyHours}
+                  onChange={(e) => set('weeklyHours', Math.max(1, Math.min(80, Number(e.target.value) || 1)))}
+                  className="w-20 px-2 py-1.5 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
+                  aria-label="Haftalık zorunlu çalışma süresi (saat)"
+                />
+                <span className="text-xs text-slate-500">saat</span>
+              </label>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 leading-snug">
+            Günlük zorunlu saat = haftalık süre ÷ 5 (varsayılan 40 → günde 8 saat). Aylık zorunlu saat ve fazla mesai bu değere göre hesaplanır; hafta sonu ve resmî tatiller 0 saattir.
+          </p>
+        </fieldset>
 
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-medium text-slate-800 mb-1.5">{PERIOD_QUESTION}</legend>
@@ -1259,7 +1318,8 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               {' · '}Noktalı hücreler elle girildi, eğik yazılanlar sonraki gün kuralından geldi.
             </p>
             <p>
-              Zorunlu saat: hafta içi günler × {QUICK_DAILY_HOURS} saat, arife 5 saat (resmî tatiller düşülür). Hafta içi izin, rapor ve not
+              Zorunlu saat: hafta içi günler × {Math.round(dailyFullHours(draft.weeklyHours) * 10) / 10} saat (haftalık {draft.weeklyHours} saat ÷ 5),
+              arife {Math.round((dailyFullHours(draft.weeklyHours) * 5) / 8 * 10) / 10} saat (resmî tatiller düşülür). Hafta içi izin, rapor ve not
               günleri zorunlu saatten düşülür; hafta sonu ve resmî tatile denk gelen izin 0 saat sayılır, ayrıca eklenmez. Fazla Mesai =
               Çalışılan − Zorunlu.
             </p>
