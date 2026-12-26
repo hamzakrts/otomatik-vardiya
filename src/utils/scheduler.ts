@@ -27,7 +27,7 @@ import {
   QuickCell,
   QuickDayInfo,
   QuickEngineHooks,
-  QuickLeaveMode,
+  QuickLeave,
   QuickManualMap,
   QuickSettings,
   QuickShift,
@@ -72,6 +72,22 @@ export function isShiftNight(code: string, shifts: ShiftDefinition[]): boolean {
 
 export function isSpecialOffCode(code: string): boolean {
   return code === 'Nİ' || code === 'Yİ' || code === 'R' || code === 'B' || code === 'Hİ';
+}
+
+/** A member's weekly leave for the engine, reading the new fields or the deprecated single field. */
+export function memberWeeklyLeave(m: TeamMember): QuickLeave {
+  if (m.weeklyLeaveType) return { count: m.weeklyLeaveCount === 2 ? 2 : 1, type: m.weeklyLeaveType };
+  // Back-compat for the earlier single-field model.
+  switch (m.weeklyLeaveMode) {
+    case '1':
+      return { count: 1, type: 'weekday' };
+    case '2':
+      return { count: 2, type: 'weekday' };
+    case 'weekend':
+      return { count: 2, type: 'weekend' };
+    default:
+      return { count: 1, type: 'random' };
+  }
 }
 
 export function getShiftHoursById(code: string, shifts: ShiftDefinition[]): number {
@@ -659,7 +675,7 @@ export function generateFairSchedule(
     // 0 = automatic (one longest shift)
     maxOvertimeGap: rules.maxHourGap > 0 ? rules.maxHourGap : null,
     leaveModes: Object.fromEntries(
-      activeMembers.map((m, p) => [engineNames[p], (m.weeklyLeaveMode ?? 'random') as QuickLeaveMode])
+      activeMembers.map((m, p) => [engineNames[p], memberWeeklyLeave(m)])
     ),
   };
   const hooks: QuickEngineHooks = {

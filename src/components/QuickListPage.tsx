@@ -52,7 +52,8 @@ import {
   quickListToCsvBlob,
   quickListToPrintableHtml,
   quickListToTsv,
-  QuickLeaveMode,
+  QuickLeave,
+  QuickLeaveType,
   QuickListResult,
   QuickManualMap,
   QuickSettings,
@@ -102,8 +103,8 @@ interface Draft {
   prevLast: Record<string, string>;
   /** prevLast was filled from a list made earlier on this device */
   prevLastFromHistory: boolean;
-  /** name → haftalık izin düzeni ('1' | '2' | 'weekend' | 'random'); eksik = 'random' */
-  leaveModes: Record<string, QuickLeaveMode>;
+  /** name → haftalık izin ({count:1|2, type:'weekday'|'weekend'|'random'}); eksik = rastgele */
+  leaveModes: Record<string, QuickLeave>;
   /** "En fazla kaç gün arka arkaya günaşırı nöbet tutulacak?" — null = Sınırsız */
   maxAlternate: number | null;
   /** Üst üste en fazla boş gün (Nİ dahil); null = sınırsız */
@@ -188,13 +189,14 @@ const SPECIAL_OPTIONS: { code: QuickCode; label: string; hint: string }[] = [
   { code: 'B', label: 'Boş', hint: 'Bu gün vardiya yazılmasın' },
 ];
 
-/** "Haftalık izin gün sayısı" quick-select options (per person). */
-const LEAVE_MODE_OPTIONS: { id: QuickLeaveMode; label: string; hint: string }[] = [
-  { id: 'random', label: 'Rastgele', hint: 'Aylık dengeye göre dağıt' },
-  { id: '1', label: '1 gün', hint: 'Hafta içi 1 gün izin' },
-  { id: '2', label: '2 gün', hint: 'Hafta içi 2 gün izin' },
-  { id: 'weekend', label: 'Hafta sonu', hint: 'Hafta sonu izinli' },
+/** "Haftalık izin günü sayısı" ve izin tipi seçenekleri (kişiye özel). */
+const LEAVE_COUNT_OPTIONS: (1 | 2)[] = [1, 2];
+const LEAVE_TYPE_OPTIONS: { id: QuickLeaveType; label: string; hint: string }[] = [
+  { id: 'random', label: 'Rastgele', hint: 'Sabit gün zorlamadan aylık dengeye göre dağıt' },
+  { id: 'weekday', label: 'Hafta içi', hint: 'İzin günleri hafta içine (Pzt–Cum) gelir' },
+  { id: 'weekend', label: 'Hafta sonu', hint: 'İzin günleri hafta sonuna (Cmt–Paz) gelir' },
 ];
+const DEFAULT_LEAVE: QuickLeave = { count: 1, type: 'random' };
 
 export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, exportHint, showAdSlots = false }) => {
   const bounds = getCalendarBounds();
@@ -207,18 +209,20 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
 
-  const setLeaveMode = (name: string, mode: QuickLeaveMode) =>
+  const updateLeave = (name: string, patch: Partial<QuickLeave>) =>
     setDraft((prev) => {
+      const cur = prev.leaveModes[name] ?? DEFAULT_LEAVE;
+      const nextLeave: QuickLeave = { ...cur, ...patch };
       const next = { ...prev.leaveModes };
-      if (mode === 'random') delete next[name];
-      else next[name] = mode;
+      if (nextLeave.type === 'random') delete next[name];
+      else next[name] = nextLeave;
       return { ...prev, leaveModes: next };
     });
-  const setAllLeaveModes = (mode: QuickLeaveMode) =>
+  const setAllLeaveType = (type: QuickLeaveType) =>
     setDraft((prev) => {
-      if (mode === 'random') return { ...prev, leaveModes: {} };
-      const next: Record<string, QuickLeaveMode> = {};
-      for (const n of parseNames(prev.namesRaw)) next[n] = mode;
+      if (type === 'random') return { ...prev, leaveModes: {} };
+      const next: Record<string, QuickLeave> = {};
+      for (const n of parseNames(prev.namesRaw)) next[n] = { count: prev.leaveModes[n]?.count ?? 1, type };
       return { ...prev, leaveModes: next };
     });
 
@@ -241,7 +245,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       Object.entries(draft.prevLast).filter(([n, id]) => names.includes(n) && draft.shifts.some((s) => s.id === id && s.nextDay !== 'auto'))
     );
     const leaveModes = Object.fromEntries(
-      Object.entries(draft.leaveModes).filter(([n, m]) => names.includes(n) && m && m !== 'random')
+      Object.entries(draft.leaveModes).filter(([n, lv]) => names.includes(n) && lv && lv.type !== 'random')
     );
     return {
       names,
@@ -633,17 +637,18 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
         {names.length > 0 && (
           <details className="min-w-0 rounded-lg border border-slate-200 p-3">
             <summary className="text-sm font-medium text-slate-800 cursor-pointer select-none">
-              Haftalık izin gün sayısı (kişiye özel)
+              Haftalık izin günü sayısı ve izin tipi (kişiye özel)
               <span className="ml-1 text-xs font-normal text-slate-500">— isteğe bağlı, varsayılan Rastgele</span>
             </summary>
             <div className="mt-3 space-y-3">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-slate-500">Tümüne uygula:</span>
-                {LEAVE_MODE_OPTIONS.map((o) => (
+                <span className="text-xs text-slate-500">Tümüne tip uygula:</span>
+                {LEAVE_TYPE_OPTIONS.map((o) => (
                   <button
                     key={o.id}
                     type="button"
-                    onClick={() => setAllLeaveModes(o.id)}
+                    title={o.hint}
+                    onClick={() => setAllLeaveType(o.id)}
                     className="px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 bg-white text-slate-600 hover:border-teal-400"
                   >
                     {o.label}
@@ -652,33 +657,45 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
               </div>
               <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
                 {names.map((n) => {
-                  const current = draft.leaveModes[n] ?? 'random';
+                  const lv = draft.leaveModes[n] ?? DEFAULT_LEAVE;
+                  const selectCls =
+                    'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
                   return (
                     <div key={n} className="flex flex-wrap items-center gap-2 py-1.5">
                       <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{n}</span>
-                      <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={`${n} haftalık izin`}>
-                        {LEAVE_MODE_OPTIONS.map((o) => (
-                          <button
-                            key={o.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={current === o.id}
-                            title={o.hint}
-                            onClick={() => setLeaveMode(n, o.id)}
-                            className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors ${
-                              current === o.id ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-teal-400'
-                            }`}
-                          >
-                            {o.label}
-                          </button>
+                      <select
+                        value={lv.count}
+                        disabled={lv.type === 'random'}
+                        onChange={(e) => updateLeave(n, { count: Number(e.target.value) === 2 ? 2 : 1 })}
+                        className={selectCls}
+                        aria-label={`${n} haftalık izin günü sayısı`}
+                        title="Haftalık izin günü sayısı"
+                      >
+                        {LEAVE_COUNT_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c} gün
+                          </option>
                         ))}
-                      </div>
+                      </select>
+                      <select
+                        value={lv.type}
+                        onChange={(e) => updateLeave(n, { type: e.target.value as QuickLeaveType })}
+                        className={selectCls}
+                        aria-label={`${n} izin tipi`}
+                        title="İzin tipi"
+                      >
+                        {LEAVE_TYPE_OPTIONS.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   );
                 })}
               </div>
               <p className="text-[11px] text-slate-500 leading-snug">
-                1 = hafta içi 1 gün, 2 = hafta içi 2 gün izin. Hafta sonu = Cumartesi–Pazar izinli. Rastgele = sabit gün zorlamadan aylık dengeye göre. İzin günleri “Hİ” olarak işaretlenir ve o günün zorunlu saati kişinin borcundan düşülür.
+                Haftalık izin günü sayısı 1 veya 2’dir. Hafta içi = izin Pazartesi–Cuma’ya; Hafta sonu = Cumartesi–Pazar’a gelir. Rastgele = sabit gün zorlamadan aylık dengeye göre (gün sayısı etkisizdir). İzin günleri “Hİ” olarak işaretlenir; hafta içi izinde o günün zorunlu saati kişinin borcundan düşülür, yıllık izin hafta sonu/tatil 0 saat kuralıyla çakışmaz.
               </p>
             </div>
           </details>

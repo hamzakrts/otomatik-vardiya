@@ -328,22 +328,59 @@ export const StaffView: React.FC<StaffViewProps> = ({
                             aria-label={`${m.name} nöbet muafiyeti`}
                           />
                         </td>
-                        <td className="px-3 py-3 text-center">
-                          <select
-                            value={m.weeklyLeaveMode ?? 'random'}
-                            onChange={(e) => {
-                              const v = e.target.value as TeamMember['weeklyLeaveMode'];
-                              onUpdateMember(m.id, { weeklyLeaveMode: v === 'random' ? undefined : v });
-                            }}
-                            className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer"
-                            aria-label={`${m.name} haftalık izin gün sayısı`}
-                            title="Haftalık izin gün sayısı"
-                          >
-                            <option value="random">Rastgele</option>
-                            <option value="1">Hafta içi 1 gün</option>
-                            <option value="2">Hafta içi 2 gün</option>
-                            <option value="weekend">Hafta sonu</option>
-                          </select>
+                        <td className="px-3 py-3">
+                          {(() => {
+                            const curType: NonNullable<TeamMember['weeklyLeaveType']> =
+                              m.weeklyLeaveType ??
+                              (m.weeklyLeaveMode === '1' || m.weeklyLeaveMode === '2'
+                                ? 'weekday'
+                                : m.weeklyLeaveMode === 'weekend'
+                                ? 'weekend'
+                                : 'random');
+                            const curCount: 1 | 2 = m.weeklyLeaveCount ?? (m.weeklyLeaveMode === '2' ? 2 : 1);
+                            const selCls =
+                              'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+                            return (
+                              <div className="flex items-center justify-center gap-1.5">
+                                <select
+                                  value={curCount}
+                                  disabled={curType === 'random'}
+                                  onChange={(e) =>
+                                    onUpdateMember(m.id, {
+                                      weeklyLeaveCount: Number(e.target.value) === 2 ? 2 : 1,
+                                      weeklyLeaveType: curType,
+                                      weeklyLeaveMode: undefined,
+                                    })
+                                  }
+                                  className={selCls}
+                                  aria-label={`${m.name} haftalık izin günü sayısı`}
+                                  title="Haftalık izin günü sayısı"
+                                >
+                                  <option value={1}>1 gün</option>
+                                  <option value={2}>2 gün</option>
+                                </select>
+                                <select
+                                  value={curType}
+                                  onChange={(e) => {
+                                    const v = e.target.value as NonNullable<TeamMember['weeklyLeaveType']>;
+                                    onUpdateMember(
+                                      m.id,
+                                      v === 'random'
+                                        ? { weeklyLeaveType: undefined, weeklyLeaveCount: undefined, weeklyLeaveMode: undefined }
+                                        : { weeklyLeaveType: v, weeklyLeaveCount: curCount, weeklyLeaveMode: undefined }
+                                    );
+                                  }}
+                                  className={selCls}
+                                  aria-label={`${m.name} izin tipi`}
+                                  title="İzin tipi"
+                                >
+                                  <option value="random">Rastgele</option>
+                                  <option value="weekday">Hafta içi</option>
+                                  <option value="weekend">Hafta sonu</option>
+                                </select>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-3 py-3 text-center">
                           <button

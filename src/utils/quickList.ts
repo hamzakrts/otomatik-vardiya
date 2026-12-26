@@ -34,13 +34,17 @@ export type QuickCode = string;
 export type QuickNextDay = 'auto' | 'off' | string;
 
 /**
- * Per-person weekly leave pattern ("Haftalık izin gün sayısı"):
- * - '1'        : one weekday (Mon–Fri) off each week
- * - '2'        : two random weekdays off each week
- * - 'weekend'  : the weekend (Sat–Sun) is the weekly leave
- * - 'random'   : no forced weekly day; leave is spread by the monthly balance (default)
+ * Per-person weekly leave ("Haftalık izin günü sayısı" + izin tipi):
+ * - type 'weekday' : `count` weekday (Mon–Fri) leave days each week
+ * - type 'weekend' : `count` weekend (Sat–Sun) leave days each week
+ * - type 'random'  : no forced weekly day; leave is spread by the monthly balance (default)
+ * count is 1 or 2 and is ignored when type is 'random'.
  */
-export type QuickLeaveMode = '1' | '2' | 'weekend' | 'random';
+export type QuickLeaveType = 'weekday' | 'weekend' | 'random';
+export interface QuickLeave {
+  count: 1 | 2;
+  type: QuickLeaveType;
+}
 
 export interface QuickShift {
   /** G = gündüz, N = gece, A / A2 / A3… = ara vardiyalar */
@@ -88,10 +92,10 @@ export interface QuickSettings {
   /** Largest allowed overtime gap between people, in hours (empty / 0 = automatic) */
   maxOvertimeGap?: number | null;
   /**
-   * Per-person weekly leave pattern, by person name (same keying as prevLast).
-   * Missing or 'random' = today's behaviour (no forced weekly leave day).
+   * Per-person weekly leave, by person name (same keying as prevLast).
+   * Missing or type 'random' = today's behaviour (no forced weekly leave day).
    */
-  leaveModes?: Record<string, QuickLeaveMode>;
+  leaveModes?: Record<string, QuickLeave>;
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -1021,11 +1025,11 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   }
   warnings.push(...conflicts.map((w) => w.replace(/^(.+?): (\d\d\.\d\d\.\d{4}) için/, (m, who, date) => (date === fmt(dates[0]) && prevByLower.has(lower(who)) ? `${who}: önceki dönemin son günü nedeniyle ${date} için` : m))));
 
-  // Weekly leave ("Haftalık izin gün sayısı"): place forced Hİ rest days per person
-  // before the fill, so owed hours and availability already reflect them. A missing
-  // mode or 'random' keeps today's behaviour (no forced weekly day).
+  // Weekly leave ("Haftalık izin günü sayısı" + izin tipi): place forced Hİ rest days per
+  // person before the fill, so owed hours and availability already reflect them. A missing
+  // entry or type 'random' keeps today's behaviour (no forced weekly day).
   const leaveByLower = new Map(Object.entries(settings.leaveModes ?? {}).map(([k, v]) => [lower(k), v]));
-  if ([...leaveByLower.values()].some((m) => m && m !== 'random')) {
+  if ([...leaveByLower.values()].some((lv) => lv && lv.type !== 'random')) {
     const leaveSeed = hooks.seed ? Math.floor(hooks.seed) >>> 0 : 0;
     const lpick = (p: number, w: number, k: number) => {
       let h = ((leaveSeed + 0x9e3779b9) ^ Math.imul(p + 1, 2654435761) ^ Math.imul(w + 1, 40503) ^ Math.imul(k + 1, 1013904223)) >>> 0;
@@ -1044,19 +1048,18 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
       if (c.manual || c.forced || c.code !== '') return;
       cells[p][d] = { code: 'Hİ', forced: true };
     };
+    const isOpen = (p: number, d: number) => cells[p][d].code === '' && !cells[p][d].manual && !cells[p][d].forced;
     for (let p = 0; p < n; p++) {
-      const mode = leaveByLower.get(lower(names[p]));
-      if (!mode || mode === 'random') continue;
+      const lv = leaveByLower.get(lower(names[p]));
+      if (!lv || lv.type === 'random') continue;
+      const need = lv.count === 2 ? 2 : 1;
       weeks.forEach((wk, w) => {
-        if (mode === 'weekend') {
-          wk.forEach((d) => {
-            if (days[d].weekendLike && cells[p][d].code === '' && !cells[p][d].manual && !cells[p][d].forced) placeRest(p, d);
-          });
-          return;
-        }
-        const need = mode === '2' ? 2 : 1;
-        const open = wk
-          .filter((d) => !days[d].weekendLike && days[d].weekday <= 4 && cells[p][d].code === '' && !cells[p][d].manual && !cells[p][d].forced)
+        // weekday = Pazartesi–Cuma çalışma günleri; weekend = Cumartesi–Pazar.
+        const pool = wk.filter((d) =>
+          lv.type === 'weekend' ? days[d].weekday >= 5 : days[d].weekday <= 4 && !days[d].weekendLike
+        );
+        const open = pool
+          .filter((d) => isOpen(p, d))
           .map((d, i) => ({ d, r: lpick(p, w, i) }))
           .sort((a, b) => a.r - b.r);
         for (let i = 0; i < Math.min(need, open.length); i++) placeRest(p, open[i].d);

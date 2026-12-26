@@ -89,7 +89,7 @@ export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description
   },
   'rehber-haftalik-izin': {
     title: 'Haftalık İzin ve Vardiya Kuralları · Otomatik Vardiya',
-    description: 'Haftada 1 gün, 2 gün, hafta sonu ve aylık puantaja göre dağıtım: çalışan bazında haftalık izin düzeni nasıl seçilir, vardiya listesine nasıl yansır?',
+    description: 'Haftalık izin günü sayısı (1 veya 2) ile izin tipi (hafta içi, hafta sonu, rastgele): çalışan bazında haftalık izin düzeni nasıl seçilir, vardiya listesine nasıl yansır?',
   },
   'rehber-yillik-mesai': {
     title: 'Yıllık İzin ve Fazla Mesai Hesabı · Otomatik Vardiya',
@@ -330,28 +330,29 @@ export const TOPIC_ARTICLES: TopicArticle[] = [
     kicker: 'Rehber · Haftalık İzin',
     title: 'Haftalık İzin ve Vardiya Kuralları',
     shortDesc:
-      'Çalışan bazında haftalık izin düzeni: haftada 1 gün, haftada 2 gün, hafta sonu ve aylık puantaja göre dağıtım seçeneklerinin tümü nasıl çalışır?',
+      'Çalışan bazında haftalık izin: günü sayısı (1 veya 2) ve izin tipi (hafta içi, hafta sonu, rastgele) kombinasyonu nasıl çalışır, vardiya listesine nasıl yansır?',
     readTime: '4 dk okuma',
     updatedAt: 'Aralık 2026',
     intro:
-      'Her çalışanın haftalık dinlenme düzeni aynı olmak zorunda değildir. Otomatik Vardiya, her kişi için ayrı bir “Haftalık izin gün sayısı” seçeneği sunar; böylece listeyi hazırlarken kiminin hafta içi, kiminin hafta sonu dinleneceğini tek tek belirleyebilirsiniz. Bu seçenekler hem hesapsız Hızlı Liste ekranında hem de ekip alanında aynı şekilde çalışır.',
+      'Her çalışanın haftalık dinlenme düzeni aynı olmak zorunda değildir. Otomatik Vardiya, her kişi için ayrı bir “Haftalık izin günü sayısı” (1 veya 2) alanı ve bir izin tipi (hafta içi, hafta sonu, rastgele) sunar; böylece listeyi hazırlarken kiminin hafta içi, kiminin hafta sonu dinleneceğini tek tek belirleyebilirsiniz. Bu alanlar hem hesapsız Hızlı Liste ekranında hem de ekip alanında aynı şekilde çalışır.',
     sections: [
       {
-        heading: 'Dört haftalık izin seçeneği',
+        heading: 'İki alan: gün sayısı ve izin tipi',
         paragraphs: [
-          'Her çalışanın adının yanındaki seçenekten o kişinin haftalık izin düzenini belirlersiniz. Dört seçenek vardır ve her biri çizelgeye farklı yansır:',
+          'Her çalışanın adının yanında iki alan vardır: “Haftalık izin günü sayısı” (1 veya 2) ve izin tipi. İzin tipini ve gün sayısını birlikte seçersiniz; kombinasyon çizelgeye şöyle yansır:',
         ],
         bullets: [
-          '1 — Hafta içi 1 gün: Kişiye her hafta, hafta içi (Pazartesi–Cuma) günlerden birinde bir izin günü verilir.',
-          '2 — Hafta içi 2 gün: Kişiye her hafta, hafta içi günlerden rastgele seçilen iki izin günü verilir.',
-          'Hafta sonu: Kişinin haftalık izni hafta sonuna (Cumartesi–Pazar) denk getirilir.',
-          'Rastgele: Haftalık sabit bir gün zorlanmaz; izin günleri ay boyunca zorunlu, çalışılan ve fazla mesai dengesine göre dağıtılır. Varsayılan davranış budur.',
+          'Hafta içi + 1 gün: Kişiye her hafta, hafta içi (Pazartesi–Cuma) günlerden birinde bir izin günü verilir.',
+          'Hafta içi + 2 gün: Kişiye her hafta, hafta içi günlerden seçilen iki izin günü verilir.',
+          'Hafta sonu + 1 gün: Kişiye her hafta, hafta sonundan (Cumartesi–Pazar) bir gün izin verilir.',
+          'Hafta sonu + 2 gün: Kişinin haftalık izni tüm hafta sonuna (Cumartesi ve Pazar) denk getirilir.',
+          'Rastgele: Haftalık sabit bir gün zorlanmaz; izin günleri ay boyunca zorunlu, çalışılan ve fazla mesai dengesine göre dağıtılır. Bu tipte gün sayısı etkisizdir ve varsayılan davranış budur.',
         ],
       },
       {
         heading: 'Hangi düzeni kime verelim?',
         paragraphs: [
-          'Hafta içi 1 veya 2 gün seçenekleri, dinlenme gününün belirli bir aralığa düşmesi gereken kişiler için uygundur. Hafta sonu seçeneği, idari kadro ya da hafta sonu daha az çalışması beklenen personel için kullanışlıdır. Kurum düzeniniz belirli bir gün zorunluluğu getirmiyorsa Rastgele seçeneği en dengeli sonucu verir: motor izinleri, kimsenin yükü diğerlerinden fazla olmayacak şekilde kendisi yayar.',
+          'Hafta içi 1 veya 2 gün, dinlenme gününün belirli bir aralığa düşmesi gereken kişiler için uygundur. Hafta sonu tipi (1 ya da 2 gün), idari kadro ya da hafta sonu daha az çalışması beklenen personel için kullanışlıdır. Kurum düzeniniz belirli bir gün zorunluluğu getirmiyorsa Rastgele seçeneği en dengeli sonucu verir: motor izinleri, kimsenin yükü diğerlerinden fazla olmayacak şekilde kendisi yayar.',
           'Seçimi sonradan değiştirip listeyi yeniden oluşturabilirsiniz. “Çizelgeyi Yenile” dediğinizde de bu seçenekler korunur; yalnızca aynı kurallar içinde farklı bir dağıtım denenir.',
         ],
       },
@@ -423,7 +424,7 @@ export const TOPIC_ARTICLES: TopicArticle[] = [
       {
         heading: '3. Haftalık izin düzenini kişi bazında verin',
         paragraphs: [
-          'Her çalışan için haftalık izin seçeneğini belirleyin: hafta içi 1 gün, hafta içi 2 gün, hafta sonu ya da rastgele. Örneğin mağazada hafta sonu yoğun olan bir personele hafta içi izin, idari bir çalışana hafta sonu izni verebilirsiniz. Bu seçenekler listeyi hazırlarken otomatik uygulanır.',
+          'Her çalışan için haftalık izin günü sayısını (1 veya 2) ve izin tipini (hafta içi, hafta sonu ya da rastgele) belirleyin. Örneğin mağazada hafta sonu yoğun olan bir personele hafta içi izin, idari bir çalışana hafta sonu izni verebilirsiniz. Bu alanlar listeyi hazırlarken otomatik uygulanır.',
         ],
       },
       {
@@ -555,7 +556,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: 'Çalışan bazında haftalık izin düzeni verebilir miyim?',
-    a: 'Evet. Her çalışan için ayrı bir haftalık izin seçeneği belirleyebilirsiniz: hafta içi 1 gün, hafta içi 2 gün, hafta sonu ya da rastgele (aylık puantaja göre dağıtım). Bu seçenek hem hesapsız Hızlı Liste ekranında hem de ekip alanında bulunur ve listeyi hazırlarken otomatik uygulanır. Ayrıntılar Haftalık İzin ve Vardiya Kuralları rehberinde yer alır.',
+    a: 'Evet. Her çalışan için ayrı bir haftalık izin günü sayısı (1 veya 2) ve izin tipi belirleyebilirsiniz: hafta içi, hafta sonu ya da rastgele (sabit gün zorlamadan aylık puantaja göre dağıtım). Bu alanlar hem hesapsız Hızlı Liste ekranında hem de ekip alanında bulunur ve listeyi hazırlarken otomatik uygulanır. Ayrıntılar Haftalık İzin ve Vardiya Kuralları rehberinde yer alır.',
   },
   {
     q: 'Fazla mesai farkı nasıl hesaplanır?',
