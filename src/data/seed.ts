@@ -2,6 +2,18 @@ import { AppDatabase, ShiftRequest, Team, TeamMember, UserAccount } from '../typ
 import { buildMonthCalendar, getMonthKey } from '../utils/calendar';
 import { generateFairSchedule } from '../utils/scheduler';
 import { createDefaultRules } from '../utils/shifts';
+import type { TeamMessage } from '../lib/remoteDb';
+import demoTeamPhoto from '../assets/images/hero_shift_planning_1797788433401.jpg';
+
+/** Demo (örnek) hesaplar ve ekip tamamen bu sabit taslaktan belleğe yüklenir;
+ *  Supabase'e hiçbir okuma/yazma yapılmaz, F5 veya çıkışta sıfırlanır. */
+export const DEMO_TEAM_ID = 'team-demo-1';
+export const DEMO_MANAGER_USER_ID = 'usr-mgr-1';
+export const DEMO_EMPLOYEE_USER_ID = 'usr-emp-1';
+
+/** Taslak ekipte soyadlar tek harf + nokta; her ekranda aynı biçim kullanılır. */
+export const DEMO_MANAGER_NAME = 'Elif K.';
+export const DEMO_EMPLOYEE_NAME = 'Ayşe Y.';
 
 export function buildInitialDatabase(): AppDatabase {
   const now = new Date();
@@ -9,23 +21,23 @@ export function buildInitialDatabase(): AppDatabase {
   const monthIndex = now.getMonth();
   const mk = getMonthKey(year, monthIndex);
 
-  const teamId = 'team-demo-1';
-  const managerUserId = 'usr-mgr-1';
-  const empUserId = 'usr-emp-1';
+  const teamId = DEMO_TEAM_ID;
+  const managerUserId = DEMO_MANAGER_USER_ID;
+  const empUserId = DEMO_EMPLOYEE_USER_ID;
 
   const members: TeamMember[] = [
-    { id: 'mb-01', name: 'Ayşe Yılmaz', active: true, exemptFromNight: false, linkedUserId: empUserId, joinedViaCode: true },
-    { id: 'mb-02', name: 'Fatma Şahin', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-03', name: 'Mehmet Öztürk', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-04', name: 'Selin Arslan', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-05', name: 'Caner Koç', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-06', name: 'Merve Çelik', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-07', name: 'Emre Yıldız', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-08', name: 'Burcu Aksoy', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-09', name: 'Gökhan Kurt', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-10', name: 'Deniz Erdoğan', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-11', name: 'Hakan Polat', active: true, exemptFromNight: false, joinedViaCode: true },
-    { id: 'mb-12', name: 'Zeynep Aydın', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-01', name: 'Ayşe Y.', active: true, exemptFromNight: false, linkedUserId: empUserId, joinedViaCode: true },
+    { id: 'mb-02', name: 'Fatma Ş.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-03', name: 'Mehmet Ö.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-04', name: 'Selin A.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-05', name: 'Caner K.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-06', name: 'Merve Ç.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-07', name: 'Emre Y.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-08', name: 'Burcu A.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-09', name: 'Gökhan K.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-10', name: 'Deniz E.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-11', name: 'Hakan P.', active: true, exemptFromNight: false, joinedViaCode: true },
+    { id: 'mb-12', name: 'Zeynep A.', active: true, exemptFromNight: false, joinedViaCode: true },
   ];
 
   const rules = createDefaultRules(2);
@@ -105,7 +117,7 @@ export function buildInitialDatabase(): AppDatabase {
   const users: UserAccount[] = [
     {
       id: managerUserId,
-      name: 'Elif Kaya',
+      name: DEMO_MANAGER_NAME,
       username: 'yonetici',
       password: 'yonetici123',
       role: 'manager',
@@ -113,7 +125,7 @@ export function buildInitialDatabase(): AppDatabase {
     },
     {
       id: empUserId,
-      name: 'Ayşe Yılmaz',
+      name: DEMO_EMPLOYEE_NAME,
       username: 'calisan',
       password: 'calisan123',
       role: 'employee',
@@ -125,9 +137,80 @@ export function buildInitialDatabase(): AppDatabase {
   return {
     users,
     teams: [demoTeam],
-    // Start logged out OR wait—let's check UX:
-    // User asked for "uygulamada hesap oluşturma bölümü olsun", so showing the clean Auth/Onboarding screen on first load
-    // with one-click demo buttons ("Örnek Yönetici" / "Örnek Çalışan") AND full register/login tabs makes BOTH discovery and testing effortless!
     currentUserId: null,
   };
+}
+
+/**
+ * Örnek ekip sohbeti: tamamen yerel, sabit taslak mesajlar. Gönderen adları da tek harf
+ * soyadlıdır; bir mesajda sabit "örnek fotoğraf" (pakete gömülü görsel) bulunur. Demo
+ * oturumunda Supabase'den mesaj okunmaz/yazılmaz.
+ */
+export function buildDemoMessages(): TeamMessage[] {
+  const at = (daysAgo: number, h: number, m: number): string => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    d.setHours(h, m, 0, 0);
+    return d.toISOString();
+  };
+
+  return [
+    {
+      id: 'demo-msg-01',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: DEMO_MANAGER_USER_ID,
+      sender_name: DEMO_MANAGER_NAME,
+      body: 'Herkese merhaba 👋 Bu ayın vardiya çizelgesini paylaştım, Çizelgem ekranından kontrol edebilirsiniz.',
+      created_at: at(2, 9, 15),
+    },
+    {
+      id: 'demo-msg-02',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: 'usr-demo-mb-03',
+      sender_name: 'Mehmet Ö.',
+      body: 'Eline sağlık Elif Hanım, bu ay hafta sonu dağılımı gerçekten dengeli olmuş.',
+      created_at: at(2, 9, 41),
+    },
+    {
+      id: 'demo-msg-03',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: 'usr-demo-mb-06',
+      sender_name: 'Merve Ç.',
+      body: '15-16 için verdiğim boşluk talebim işlenmiş mi acaba?',
+      created_at: at(2, 10, 6),
+    },
+    {
+      id: 'demo-msg-04',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: DEMO_MANAGER_USER_ID,
+      sender_name: DEMO_MANAGER_NAME,
+      body: 'Evet Merve, onayladım. O iki gün sana nöbet yazılmayacak.',
+      created_at: at(2, 10, 13),
+    },
+    {
+      id: 'demo-msg-05',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: DEMO_EMPLOYEE_USER_ID,
+      sender_name: DEMO_EMPLOYEE_NAME,
+      body: 'Teşekkürler 🙏 Cuma nöbeti için talebimi de ilettim, uygunsa sevinirim.',
+      created_at: at(1, 14, 30),
+    },
+    {
+      id: 'demo-msg-06',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: DEMO_MANAGER_USER_ID,
+      sender_name: DEMO_MANAGER_NAME,
+      body: 'Önümüzdeki ayın taslağı da hazır, görüşleriniz olursa buraya yazabilirsiniz.',
+      created_at: at(1, 18, 2),
+      image_url: demoTeamPhoto,
+    },
+    {
+      id: 'demo-msg-07',
+      team_id: DEMO_TEAM_ID,
+      sender_user_id: 'usr-demo-mb-05',
+      sender_name: 'Caner K.',
+      body: 'Süper olmuş, benden onay 👍',
+      created_at: at(1, 18, 21),
+    },
+  ];
 }

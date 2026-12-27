@@ -107,8 +107,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     };
   }, [joinCode]);
 
-  const demoManager = { name: 'Elif Kaya' };
-  const demoEmployee = { name: 'Ayşe Yılmaz' };
+  const demoManager = { name: 'Elif K.' };
+  const demoEmployee = { name: 'Ayşe Y.' };
 
   const runDemoLogin = async (kind: 'manager' | 'employee') => {
     if (busy) return;

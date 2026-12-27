@@ -48,6 +48,8 @@ export interface TeamMessage {
   created_at: string;
   /** Storage path of an attached photo (`<TEAM_CODE>/...`), if any */
   image_path?: string | null;
+  /** Local-only direct image URL (demo/örnek mesajlar); never read from or written to Supabase. */
+  image_url?: string | null;
 }
 
 const USER_COLUMNS = 'id,name,username,role,team_id,member_id';

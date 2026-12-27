@@ -70,9 +70,13 @@ import {
   isDemoUsername,
   isUsernameTaken,
   loginUser,
+  normalizeTeam,
+  normalizeUsername,
   pushTeamDiff,
+  sanitizeTeamForViewer,
   updateUserTeam,
 } from './lib/remoteDb';
+import { buildDemoMessages, buildInitialDatabase } from './data/seed';
 import { TeamChat } from './components/TeamChat';
 import { QuickListPage } from './components/QuickListPage';
 import {
@@ -141,6 +145,13 @@ function readPublicRoute(): PublicRoute {
 /** Only the logged-in user's id is kept locally; all team data lives in Supabase. */
 const SESSION_KEY = 'otomatik_vardiya_session_v1';
 const EMPTY_DB: AppDatabase = { users: [], teams: [], currentUserId: null };
+
+/**
+ * Deneme (örnek) hesaplar: giriş yapıldığında ekip/çizelge/talep/mesaj/ayar tamamen
+ * kod içindeki sabit taslaktan belleğe yüklenir. Supabase'e hiçbir okuma/yazma yapılmaz,
+ * oturum kaydedilmez (F5'te ve çıkışta tertemiz taslağa döner). Gerçek hesaplar etkilenmez.
+ */
+const DEMO_USER_ID_SET = new Set<string>(Object.values(DEMO_USER_IDS));
 
 function readSessionUserId(): string | null {
   try {
@@ -261,6 +272,8 @@ export default function App() {
   // Push local team edits to Supabase (only rows that changed).
   useEffect(() => {
     if (!db.currentUserId) return;
+    // Demo oturumunda hiçbir ekip değişikliği Supabase'e yazılmaz (tam izolasyon).
+    if (DEMO_USER_ID_SET.has(db.currentUserId)) return;
     const synced = syncedTeamsRef.current;
     const changed = db.teams.filter((t) => synced.get(t.id) !== t);
     if (changed.length === 0) return;
@@ -304,6 +317,8 @@ export default function App() {
   const teamIdsKey = db.teams.map((t) => t.id).sort().join(',');
   useEffect(() => {
     if (!teamIdsKey) return;
+    // Demo oturumu: canlı Supabase aboneliği açılmaz, yerel taslak hiç değişmez.
+    if (DEMO_USER_ID_SET.has(db.currentUserId ?? '')) return;
     const ids = teamIdsKey.split(',');
     let timer: number | undefined;
     let cancelled = false;
@@ -333,7 +348,8 @@ export default function App() {
       window.clearTimeout(timer);
       supabase.removeChannel(channel);
     };
-  }, [teamIdsKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamIdsKey, db.currentUserId]);
 
   const currentUser = useMemo(
     () => db.users.find((u) => u.id === db.currentUserId) ?? null,
@@ -345,6 +361,12 @@ export default function App() {
     () => (currentUser ? db.teams.find((t) => t.id === currentUser.teamId) ?? null : null),
     [db.teams, currentUser]
   );
+
+  /** True while an örnek (demo) account is signed in: everything is local, Supabase is never touched. */
+  const isDemo = Boolean(currentUser && DEMO_USER_ID_SET.has(currentUser.id));
+
+  /** Fixed local sample chat for the demo session (reset on refresh/logout). */
+  const demoMessages = useMemo(() => (isDemo ? buildDemoMessages() : []), [isDemo]);
 
   const managedTeams = useMemo(() => {
     if (!currentUser || currentUser.role !== 'manager') return [];
@@ -456,10 +478,37 @@ export default function App() {
     showToast(`Hoş geldiniz, ${user.name}.`, 'info');
   };
 
+  /**
+   * Örnek (demo) oturumu tamamen yerel kurulur: ekip, çizelge, talepler, ayarlar ve mesajlar
+   * kod içindeki sabit taslaktan belleğe yüklenir. Supabase'e dokunulmaz ve oturum DİSKE
+   * YAZILMAZ; böylece sayfa yenilenince (F5) veya çıkışta her şey tertemiz taslağa döner.
+   */
+  const loginDemoLocal = (user: UserAccount) => {
+    const seed = buildInitialDatabase();
+    const teams = seed.teams.map(normalizeTeam).map((t) => sanitizeTeamForViewer(t, user));
+    markSynced(teams);
+    setDb({ users: [user], teams, currentUserId: user.id });
+    // writeSessionUserId çağrılmaz: oturum kaydedilmez (yenilemede sıfırlanır).
+    setManagerView('schedule');
+    showToast(
+      `Örnek ${user.role === 'manager' ? 'yönetici' : 'çalışan'} hesabındasınız · bu moddaki değişiklikler kaydedilmez.`,
+      'info'
+    );
+  };
+
   /** Returns an error message, or null on success. */
   const handleLoginAttempt = async (username: string, password: string): Promise<string | null> => {
     try {
-      if (isDemoUsername(username)) await ensureDemoSeed();
+      // Örnek hesap adıyla ("yonetici" / "calisan") giriş de tamamen yerel çalışır.
+      if (isDemoUsername(username)) {
+        const seed = buildInitialDatabase();
+        const demoUser = seed.users.find(
+          (u) => normalizeUsername(u.username) === normalizeUsername(username)
+        );
+        if (!demoUser || demoUser.password !== password) return 'Kullanıcı adı veya şifre hatalı.';
+        loginDemoLocal(demoUser);
+        return null;
+      }
       const user = await loginUser(username, password);
       if (!user) return 'Kullanıcı adı veya şifre hatalı.';
       await finishLogin(user);
@@ -470,15 +519,11 @@ export default function App() {
   };
 
   const handleDemoLogin = async (kind: 'manager' | 'employee'): Promise<string | null> => {
-    try {
-      await ensureDemoSeed();
-      const user = await fetchUserById(DEMO_USER_IDS[kind]);
-      if (!user) return 'Örnek hesap bulunamadı.';
-      await finishLogin(user);
-      return null;
-    } catch (err) {
-      return (err as Error).message;
-    }
+    const seed = buildInitialDatabase();
+    const user = seed.users.find((u) => u.id === DEMO_USER_IDS[kind]);
+    if (!user) return 'Örnek hesap bulunamadı.';
+    loginDemoLocal(user);
+    return null;
   };
 
   const handleLogout = () => {
@@ -591,7 +636,8 @@ export default function App() {
       ),
     }));
     setMobileMenuOpen(false);
-    updateUserTeam(currentUser.id, teamId).catch((err: Error) => showToast(err.message, 'warn'));
+    // Demo oturumu: aktif ekip tercihi Supabase'e yazılmaz.
+    if (!isDemo) updateUserTeam(currentUser.id, teamId).catch((err: Error) => showToast(err.message, 'warn'));
     const target = db.teams.find((t) => t.id === teamId);
     if (target) showToast(`${target.name} ekibine geçildi.`, 'info');
   };
@@ -621,12 +667,17 @@ export default function App() {
     };
 
     let newTeam: Team;
-    try {
-      newTeam = await insertTeam(draftTeam);
-      await updateUserTeam(currentUser.id, newTeamId);
-    } catch (err) {
-      showToast((err as Error).message, 'warn');
-      return;
+    if (isDemo) {
+      // Demo oturumu: yeni ekip yalnızca bellekte oluşturulur, Supabase'e yazılmaz.
+      newTeam = draftTeam;
+    } else {
+      try {
+        newTeam = await insertTeam(draftTeam);
+        await updateUserTeam(currentUser.id, newTeamId);
+      } catch (err) {
+        showToast((err as Error).message, 'warn');
+        return;
+      }
     }
     syncedTeamsRef.current.set(newTeam.id, newTeam);
     setDb((prev) => ({
@@ -1190,11 +1241,18 @@ export default function App() {
   const handleResetAllData = () => {
     setConfirmModal({
       title: 'Örnek verileri geri yükle',
-      description:
-        'Örnek Acil Servis ekibi (kod OTV482) Supabase üzerinde baştan kurulacak; bu ekibin çizelge, talep ve mesajları silinir. Diğer ekipler etkilenmez.',
+      description: isDemo
+        ? 'Örnek ekip, çizelge, talepler ve ayarlar başlangıç taslağına döndürülür. Bu mod tamamen yereldir; hiçbir veri buluta kaydedilmez.'
+        : 'Örnek Acil Servis ekibi (kod OTV482) Supabase üzerinde baştan kurulacak; bu ekibin çizelge, talep ve mesajları silinir. Diğer ekipler etkilenmez.',
       confirmLabel: 'Sıfırla',
       onConfirm: async () => {
         setConfirmModal(null);
+        // Demo oturumu: sıfırlama yalnızca belleği yeniden kurar, Supabase'e dokunmaz.
+        if (isDemo && currentUser) {
+          loginDemoLocal(currentUser);
+          showToast('Örnek veriler başlangıç taslağına döndürüldü.', 'success');
+          return;
+        }
         try {
           await ensureDemoSeed(true);
           if (currentUser) {
@@ -1469,7 +1527,7 @@ export default function App() {
 
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
           {employeeTab === 'messages' ? (
-            <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" />
+            <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" demo={isDemo} demoMessages={demoMessages} />
           ) : (
           <EmployeePortal
             user={currentUser}
@@ -2031,7 +2089,7 @@ export default function App() {
           )}
 
           {managerView === 'messages' && (
-            <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" />
+            <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" demo={isDemo} demoMessages={demoMessages} />
           )}
 
           {managerView === 'settings' && (

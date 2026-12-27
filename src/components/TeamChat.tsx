@@ -16,6 +16,10 @@ interface TeamChatProps {
   user: UserAccount;
   /** Taller list for a full-page tab */
   variant?: 'page' | 'panel';
+  /** Demo (örnek) oturumu: mesajlar yerel sabit taslaktan gelir, Supabase'e dokunulmaz. */
+  demo?: boolean;
+  /** Demo başlangıç mesajları (yalnızca demo true iken kullanılır). */
+  demoMessages?: TeamMessage[];
 }
 
 const MAX_LENGTH = 2000;
@@ -44,6 +48,8 @@ interface LightboxPhoto {
   caption: string;
   sender: string;
   createdAt: string;
+  /** Demo: görsel doğrudan URL'den gelir (Supabase yerine fetch ile indirilir). */
+  direct?: boolean;
 }
 
 /** Full-screen in-app photo preview; closes on Kapat, ESC or a click outside the image. */
@@ -70,8 +76,8 @@ const PhotoLightbox: React.FC<{ photo: LightboxPhoto; onClose: () => void }> = (
     setDownloading(true);
     setError('');
     try {
-      const blob = await downloadTeamPhoto(photo.path);
-      const ext = photo.path.split('.').pop() || 'jpg';
+      const blob = photo.direct ? await (await fetch(photo.url)).blob() : await downloadTeamPhoto(photo.path);
+      const ext = (photo.direct ? (blob.type.split('/').pop() || 'jpg') : photo.path.split('.').pop()) || 'jpg';
       const d = new Date(photo.createdAt);
       const p2 = (n: number) => String(n).padStart(2, '0');
       const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
@@ -178,9 +184,9 @@ const MessagePhoto: React.FC<{ path: string; onLoad: () => void; onOpen: (url: s
   );
 };
 
-export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel' }) => {
-  const [messages, setMessages] = useState<TeamMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel', demo = false, demoMessages }) => {
+  const [messages, setMessages] = useState<TeamMessage[]>(() => (demo ? demoMessages ?? [] : []));
+  const [loading, setLoading] = useState(!demo);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -192,6 +198,14 @@ export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // Demo oturumu: mesajlar yerel sabit taslaktan; Supabase'e bağlanılmaz, abonelik açılmaz.
+    if (demo) {
+      setMessages(demoMessages ?? []);
+      setLoading(false);
+      setError('');
+      return;
+    }
+
     let cancelled = false;
     setLoading(true);
     setError('');
@@ -224,7 +238,8 @@ export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [team.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [team.id, demo]);
 
   const scrollToEnd = () => {
     const el = listRef.current;
@@ -251,6 +266,24 @@ export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel
     e.preventDefault();
     const body = draft.trim();
     if ((!body && !photo) || sending) return;
+
+    // Demo oturumu: mesaj yalnızca bu sekmenin belleğine eklenir; Supabase'e gönderilmez.
+    if (demo) {
+      const localMsg: TeamMessage = {
+        id: `demo-local-${Date.now()}`,
+        team_id: team.id,
+        sender_user_id: user.id,
+        sender_name: user.name,
+        body,
+        created_at: new Date().toISOString(),
+        image_url: photo ? URL.createObjectURL(photo) : undefined,
+      };
+      setMessages((prev) => [...prev, localMsg]);
+      setDraft('');
+      clearPhoto();
+      return;
+    }
+
     setSending(true);
     setError('');
     try {
@@ -291,7 +324,30 @@ export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel
                 }`}
               >
                 {!mine && <div className="text-[11px] font-semibold text-teal-800">{m.sender_name}</div>}
-                {m.image_path && (
+                {m.image_url ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox({
+                        path: '',
+                        url: m.image_url!,
+                        caption: m.body,
+                        sender: m.sender_name,
+                        createdAt: m.created_at,
+                        direct: true,
+                      })
+                    }
+                    className="block rounded-lg overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 cursor-zoom-in"
+                    aria-label="Fotoğrafı tam ekran aç"
+                  >
+                    <img
+                      src={m.image_url}
+                      alt="Gönderilen fotoğraf"
+                      onLoad={scrollToEnd}
+                      className="max-w-full w-64 max-h-80 object-cover rounded-lg"
+                    />
+                  </button>
+                ) : m.image_path ? (
                   <MessagePhoto
                     path={m.image_path}
                     onLoad={scrollToEnd}
@@ -305,7 +361,7 @@ export const TeamChat: React.FC<TeamChatProps> = ({ team, user, variant = 'panel
                       })
                     }
                   />
-                )}
+                ) : null}
                 {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
                 <div className={`text-[10px] ${mine ? 'text-teal-100' : 'text-slate-500'} text-right`}>
                   {formatTime(m.created_at)}
