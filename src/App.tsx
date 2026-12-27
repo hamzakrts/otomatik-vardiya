@@ -106,6 +106,7 @@ import { ProfileSettingsView } from './components/ProfileSettingsView';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { PublicSite } from './components/PublicSite';
 import { PUBLIC_PAGE_META, PUBLIC_PAGE_PATHS, PublicPageId } from './data/publicContent';
+import { applySeo } from './utils/seo';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
 type PublicRoute = PublicPageId | 'login' | 'register';
@@ -218,19 +219,24 @@ export default function App() {
     }
   }, []);
 
-  // Title and description per public page (search results, shared links).
+  // Title, description, canonical, Open Graph/Twitter tags and JSON-LD per public page
+  // (search results, shared links, rich results).
   useEffect(() => {
     const meta = PUBLIC_PAGE_META[publicRoute as PublicPageId];
-    document.title = meta ? meta.title : publicRoute === 'login' ? 'Giriş Yap · Otomatik Vardiya' : publicRoute === 'register' ? 'Ücretsiz Kaydol · Otomatik Vardiya' : PUBLIC_PAGE_META.home.title;
-    const desc = document.querySelector('meta[name="description"]');
-    if (desc && meta) desc.setAttribute('content', meta.description);
-    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = `https://otomatikvardiya.com${ROUTE_TO_PATH[publicRoute] === '/' ? '/' : ROUTE_TO_PATH[publicRoute]}`;
+    const title = meta
+      ? meta.title
+      : publicRoute === 'login'
+      ? 'Giriş Yap · Otomatik Vardiya'
+      : publicRoute === 'register'
+      ? 'Ücretsiz Kaydol · Otomatik Vardiya'
+      : PUBLIC_PAGE_META.home.title;
+    const description = meta ? meta.description : PUBLIC_PAGE_META.home.description;
+    applySeo({
+      title,
+      description,
+      canonicalPath: ROUTE_TO_PATH[publicRoute],
+      pageId: meta ? (publicRoute as PublicPageId) : null,
+    });
   }, [publicRoute]);
   const [confirmModal, setConfirmModal] = useState<
     | null

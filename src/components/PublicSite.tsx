@@ -45,13 +45,23 @@ const SafeEditorialImage: React.FC<{
   alt: string;
   className?: string;
   fallbackLabel: string;
-}> = ({ src, alt, className = '', fallbackLabel }) => {
+  /** Hero image is above the fold → load eagerly; editorial thumbnails stay lazy. */
+  priority?: boolean;
+  width?: number;
+  height?: number;
+}> = ({ src, alt, className = '', fallbackLabel, priority = false, width, height }) => {
   const [failed, setFailed] = useState(false);
   if (failed) return <FallbackMedia label={fallbackLabel} className={className} />;
   return (
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
+      loading={priority ? 'eager' : 'lazy'}
+      // @ts-expect-error fetchpriority is a valid HTML attribute not yet in React's types
+      fetchpriority={priority ? 'high' : undefined}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
@@ -223,6 +233,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                         alt="Aydınlık bir ofiste aylık vardiya çizelgesini planlayan ekip yöneticileri"
                         fallbackLabel="Otomatik Vardiya — Aylık Vardiya ve Nöbet Planlama"
                         className="w-full h-full object-cover aspect-[16/10] lg:aspect-auto"
+                        priority
+                        width={1376}
+                        height={768}
                       />
                     </div>
                   </div>

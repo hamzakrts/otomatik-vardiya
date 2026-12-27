@@ -369,6 +369,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <img
                       src={HERO_IMAGE}
                       alt="Aylık vardiya çizelgesini planlayan ekip yöneticileri"
+                      width={1376}
+                      height={768}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() => setHeroImgFailed(true)}
                       className="w-full h-56 xl:h-64 object-cover"

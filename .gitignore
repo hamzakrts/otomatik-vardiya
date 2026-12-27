@@ -7,3 +7,7 @@ coverage/
 .env*
 !.env.example
 .aistudio/
+test-results/
+playwright-report/
+blob-report/
+.playwright/

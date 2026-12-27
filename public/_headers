@@ -9,6 +9,14 @@
   Cache-Control: no-cache, must-revalidate
   CDN-Cache-Control: no-store
   Cloudflare-CDN-Cache-Control: no-store
+  # Security headers (apply to every response). CSP is intentionally limited to the
+  # directives that cannot break AdSense / Google Fonts / Supabase, which load from many
+  # dynamic hosts: it blocks clickjacking, plugin/object embeds and <base> href injection.
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), usb=(), payment=()
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests
 
 # Build files carry a content hash in their name. They are still revalidated rather than
 # kept for a year: during a rollout a missing file is answered with the page, and that
@@ -31,3 +39,11 @@
   ! CDN-Cache-Control
   ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=3600
+
+# Marketing/editorial images (hero, topic photos) keep a stable name and change rarely,
+# so a one-day browser cache saves re-downloading ~0.25 MB on repeat visits.
+/src/assets/*
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
+  Cache-Control: public, max-age=86400
