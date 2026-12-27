@@ -1,0 +1,46 @@
+name: Playwright E2E
+
+# Her push ve pull request'te üretim build'i alınır, preview sunucusu açılır ve
+# tests/e2e altındaki uçtan uca testler (masaüstü + mobil) koşturulur.
+# Demo/örnek akışları tamamen yereldir; testler Supabase bağlantısı veya gizli
+# anahtar gerektirmez.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Aynı dal/PR için yeni push gelirse önceki koşuyu iptal et.
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: build + preview + e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser (chromium)
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E tests
+        run: npx playwright test
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
