@@ -3,7 +3,7 @@ import { buildMonthCalendar, getMonthKey } from '../utils/calendar';
 import { generateFairSchedule } from '../utils/scheduler';
 import { createDefaultRules } from '../utils/shifts';
 import type { TeamMessage } from '../lib/remoteDb';
-import demoTeamPhoto from '../assets/images/hero_shift_planning_1797788433401.jpg';
+import demoTeamPhoto from '../assets/images/demo-ekip-fotografi.jpg';
 
 /** Demo (örnek) hesaplar ve ekip tamamen bu sabit taslaktan belleğe yüklenir;
  *  Supabase'e hiçbir okuma/yazma yapılmaz, F5 veya çıkışta sıfırlanır. */
@@ -42,13 +42,14 @@ export function buildInitialDatabase(): AppDatabase {
 
   const rules = createDefaultRules(2);
   rules.maxConsecutiveDaysOff = 5;
-  // Ensure comfortable full-coverage staffing on 12 staff with günaşırı & buffers
+  // 12 kişilik örnek ekip, aylık zorunlu süreyi tamamlayıp ~+8 saat fazla mesai yapacak
+  // şekilde kadrolanır: hafta içi 5 gündüz + 3 gece, hafta sonu/tatil 2 gece nöbeti.
   rules.shifts = rules.shifts.map((s) => {
     if (s.category === 'day') {
-      return { ...s, weekdayCount: 3, holidayCount: 0, startTime: '08:00', endTime: '16:00', hours: 8 };
+      return { ...s, weekdayCount: 5, holidayCount: 0, startTime: '08:00', endTime: '16:00', hours: 8 };
     }
     if (s.category === 'night') {
-      return { ...s, weekdayCount: 2, holidayCount: 2, startTime: '16:00', endTime: '08:00', hours: 16 };
+      return { ...s, weekdayCount: 3, holidayCount: 2, startTime: '16:00', endTime: '08:00', hours: 16 };
     }
     return s;
   });

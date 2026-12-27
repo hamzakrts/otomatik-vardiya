@@ -531,7 +531,8 @@ export default function App() {
     markSynced([]);
     setDb(EMPTY_DB);
     setMobileMenuOpen(false);
-    navigatePublic('home');
+    // Çıkış / Hesap Değiştir: ana sayfa yerine doğrudan Ekip Girişi ekranına dön.
+    navigatePublic('login');
   };
 
   const handleRegisterManager = async (payload: {
