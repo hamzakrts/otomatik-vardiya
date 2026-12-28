@@ -1243,6 +1243,10 @@ export const BLOG_POSTS: TopicArticle[] = [
   {
     id: 'blog-fabrika',
     kicker: 'Sanayi & Üretim',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-fabrika.jpg`,
+    featuredImageAlt: 'Fabrika üretim hattında üçlü vardiya düzeninde çalışan operatörler',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-fabrika-2.jpg`,
+    secondaryImageAlt: 'Gece vardiyasında bant kenarında devir defterini dolduran operatör',
     title: 'Fabrika Vardiya Sistemi: Üçlü Shift, Hat Dengesi ve Liste Krizini Bitirme',
     shortDesc:
       'Fabrikada üçlü vardiya, hat dengesi, gece vardiyası rotasyonu ve fazla mesai takibini bozmadan adil bir üretim vardiya listesi nasıl kurulur?',
@@ -1291,6 +1295,10 @@ export const BLOG_POSTS: TopicArticle[] = [
   {
     id: 'blog-cagri-merkezi',
     kicker: 'İletişim & Teknoloji',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-cagri-merkezi.jpg`,
+    featuredImageAlt: 'Çağrı merkezinde pik saat vardiyasında kulaklıkla görüşme yapan müşteri temsilcileri',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-cagri-merkezi-2.jpg`,
+    secondaryImageAlt: 'Gece vardiyasında çağrı yoğunluğunu ekrandan izleyen çağrı merkezi temsilcisi',
     title: 'Çağrı Merkezi Vardiya Düzeni: Pik Saatler, Shift Rotasyonu ve Adil Liste',
     shortDesc:
       'Çağrı merkezinde pik saatler, mola ve vardiya çakışması, hafta sonu adaleti ve shift rotasyonunu dengeleyen verimli bir liste nasıl kurulur?',
@@ -1339,6 +1347,10 @@ export const BLOG_POSTS: TopicArticle[] = [
   {
     id: 'blog-fastfood',
     kicker: 'Hizmet & Perakende',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-fastfood.jpg`,
+    featuredImageAlt: 'Fast food mutfağında yoğun servis vardiyasında çalışan ekip',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-fastfood-2.jpg`,
+    secondaryImageAlt: 'Kapanış vardiyasında tezgahı toparlayan fast food çalışanı',
     title: 'Fastfood Sektöründe Vardiya Sistemi: Kapanış Shift\'i, Part-Time Liste ve Devir',
     shortDesc:
       'Fastfood şubelerinde part-time shift, split shift yorgunluğu ve kapanış/açılış devrini dengeleyen esnek bir vardiya çizelgesi nasıl kurulur?',
@@ -1378,6 +1390,10 @@ export const BLOG_POSTS: TopicArticle[] = [
   {
     id: 'blog-magaza',
     kicker: 'Hizmet & Perakende',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-magaza.jpg`,
+    featuredImageAlt: 'Giyim mağazasında hafta sonu vardiyasında müşteriye yardımcı olan satış ekibi',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-magaza-2.jpg`,
+    secondaryImageAlt: 'Kapanış vardiyasında reyonları düzenleyen mağaza çalışanı',
     title: 'Giyim ve Mağazacılıkta Vardiya Planı: Hafta Sonu Shift\'i, Kasa Dengesi ve Liste',
     shortDesc:
       'AVM ve giyim mağazalarında hafta sonu shift\'i, kasa dengesi, depo/mal kabul günleri ve izin sırasını dengeleyen bir mağaza vardiya planı.',
@@ -1425,6 +1441,10 @@ export const BLOG_POSTS: TopicArticle[] = [
   {
     id: 'blog-ozel-guvenlik',
     kicker: 'Güvenlik & Acil',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-ozel-guvenlik.jpg`,
+    featuredImageAlt: '12/24 vardiya düzeninde görev başında olan özel güvenlik ekibi',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-ozel-guvenlik-2.jpg`,
+    secondaryImageAlt: 'Gece vardiyasında güvenlik kamerası ekranlarını izleyen özel güvenlik görevlisi',
     title: 'Özel Güvenlik Vardiya Sistemi: 12/24 ve 8 Saatlik Shift, Nokta Listesi ve Fazla Mesai',
     shortDesc:
       'Özel güvenlikte 12/24 ve 8 saatlik shift, nokta listesi, dinlenme süresi ve fazla mesai dengesini koruyan şeffaf bir nöbet çizelgesi.',

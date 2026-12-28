@@ -487,7 +487,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   </a>
                 </div>
 
-                {[0, 3].map((start) => (
+                {[0, 3, 6].map((start) => (
                   <React.Fragment key={start}>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
                       {BLOG_POSTS.slice(start, start + 3).map((post) => (
