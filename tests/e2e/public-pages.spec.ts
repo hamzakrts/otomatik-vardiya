@@ -17,6 +17,25 @@ const PAGES = [
   },
   { path: '/sss', titlePart: 'Sıkça Sorulan', canonical: 'https://otomatikvardiya.com/sss' },
   { path: '/hakkimizda', titlePart: 'Hakkımızda', canonical: 'https://otomatikvardiya.com/hakkimizda' },
+  { path: '/blog', titlePart: 'Blog', canonical: 'https://otomatikvardiya.com/blog' },
+  {
+    path: '/blog/ebe-hemsire-vardiya-ve-nobet-listesi',
+    titlePart: 'Ebe ve Hemşire',
+    canonical: 'https://otomatikvardiya.com/blog/ebe-hemsire-vardiya-ve-nobet-listesi',
+  },
+  {
+    path: '/blog/petrol-ofisi-calisanlari-vardiya-sistemi',
+    titlePart: 'Petrol Ofisi',
+    canonical: 'https://otomatikvardiya.com/blog/petrol-ofisi-calisanlari-vardiya-sistemi',
+  },
+] as const;
+
+const BLOG_POST_PATHS = [
+  '/blog/ebe-hemsire-vardiya-ve-nobet-listesi',
+  '/blog/anestezi-ekibi-ameliyathane-shift-planlama',
+  '/blog/polis-merkezi-devriye-vardiya-duzeni',
+  '/blog/itfaiye-istasyonu-vardiya-devri-koordinasyon',
+  '/blog/petrol-ofisi-calisanlari-vardiya-sistemi',
 ] as const;
 
 async function jsonLd(page: Page): Promise<any | null> {
@@ -68,6 +87,36 @@ test.describe('public pages SEO', () => {
     const types = (data?.['@graph'] ?? []).map((n: any) => n['@type']);
     expect(types).toContain('Article');
     expect(types).toContain('BreadcrumbList');
+  });
+
+  test('every blog post returns 200, single H1 + Article/BreadcrumbList', async ({ page }) => {
+    for (const path of BLOG_POST_PATHS) {
+      const res = await page.goto(path, { waitUntil: 'networkidle' });
+      expect(res?.status(), `${path} returns 200`).toBe(200);
+      await expect(page.locator('h1')).toHaveCount(1);
+      const data = await jsonLd(page);
+      const types = (data?.['@graph'] ?? []).map((n: any) => n['@type']);
+      expect(types, `${path} has Article`).toContain('Article');
+      expect(types, `${path} has BreadcrumbList`).toContain('BreadcrumbList');
+      const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+      expect(canonical).toBe(`https://otomatikvardiya.com${path}`);
+    }
+  });
+
+  test('blog index links to every post and exposes Blog structured data', async ({ page }) => {
+    await page.goto('/blog', { waitUntil: 'networkidle' });
+    const data = await jsonLd(page);
+    const types = (data?.['@graph'] ?? []).map((n: any) => n['@type']);
+    expect(types).toContain('Blog');
+    for (const path of BLOG_POST_PATHS) {
+      await expect(page.locator(`a[href="${path}"]`).first()).toBeVisible();
+    }
+  });
+
+  test('blog post renders a comparison table', async ({ page }) => {
+    await page.goto('/blog/ebe-hemsire-vardiya-ve-nobet-listesi', { waitUntil: 'networkidle' });
+    await expect(page.locator('table').first()).toBeVisible();
+    await expect(page.locator('table thead th').first()).toContainText('Kontrol Kalemi');
   });
 
   test('titles are unique across pages', async ({ page }) => {

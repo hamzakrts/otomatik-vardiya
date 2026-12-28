@@ -7,6 +7,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  BLOG_POSTS,
   FAQ_ITEMS,
   HERO_IMAGE,
   PUBLIC_PAGE_LABEL,
@@ -17,6 +18,24 @@ import {
   TOPIC_ARTICLES,
   TopicArticle,
 } from '../data/publicContent';
+
+/**
+ * Renders the lightweight inline markers used in editorial/blog copy: **bold** becomes
+ * <strong> and `brand` becomes a quietly emphasised span (the brand name, not code).
+ * Topic articles carry no markers, so this is a no-op for them.
+ */
+function renderInline(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (/^\*\*[^*]+\*\*$/.test(part)) {
+      return <strong key={i} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>;
+    }
+    if (/^`[^`]+`$/.test(part)) {
+      return <span key={i} className="font-medium text-slate-900">{part.slice(1, -1)}</span>;
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
 import { PWAInstallButton } from './PWAInstallButton';
 import { AdSlot } from './AdSlot';
 import { ConsentBanner, openConsentSettings } from './ConsentBanner';
@@ -125,7 +144,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
     setContactSubmitted(true);
   };
 
-  const activeArticle: TopicArticle | undefined = TOPIC_ARTICLES.find((a) => a.id === page);
+  const activeArticle: TopicArticle | undefined =
+    TOPIC_ARTICLES.find((a) => a.id === page) ?? BLOG_POSTS.find((a) => a.id === page);
+  const isBlogArticle = activeArticle ? page.startsWith('blog-') : false;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FA] text-[#0F172A]">
@@ -163,7 +184,13 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               {PUBLIC_PAGE_SECTION[page] && (
                 <li className="inline-flex items-center gap-1">
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden />
-                  <span>{PUBLIC_PAGE_SECTION[page]}</span>
+                  {isBlogArticle ? (
+                    <a {...linkProps('blog')} className="font-medium text-slate-600 hover:text-teal-800">
+                      {PUBLIC_PAGE_SECTION[page]}
+                    </a>
+                  ) : (
+                    <span>{PUBLIC_PAGE_SECTION[page]}</span>
+                  )}
                 </li>
               )}
               <li className="inline-flex items-center gap-1 min-w-0">
@@ -462,8 +489,13 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 {activeArticle.title}
               </h1>
               <p className="text-sm sm:text-base md:text-lg text-slate-600 leading-relaxed">
-                {activeArticle.intro}
+                {renderInline(activeArticle.intro)}
               </p>
+              {activeArticle.introExtra?.map((p, i) => (
+                <p key={i} className="text-sm sm:text-base md:text-lg text-slate-600 leading-relaxed">
+                  {renderInline(p)}
+                </p>
+              ))}
             </header>
 
             {activeArticle.featuredImage && (
@@ -483,17 +515,60 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   <h2 className="text-lg sm:text-xl font-bold text-slate-900">{sec.heading}</h2>
                   {sec.paragraphs.map((p, i) => (
                     <p key={i} className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">
-                      {p}
+                      {renderInline(p)}
                     </p>
                   ))}
                   {sec.bullets && sec.bullets.length > 0 && (
-                    <ul className="list-disc pl-5 space-y-1.5 text-sm sm:text-[15px] text-slate-700">
-                      {sec.bullets.map((b, i) => (
-                        <li key={i} className="leading-relaxed">
-                          {b}
-                        </li>
-                      ))}
-                    </ul>
+                    sec.ordered ? (
+                      <ol className="list-decimal pl-5 space-y-1.5 text-sm sm:text-[15px] text-slate-700">
+                        {sec.bullets.map((b, i) => (
+                          <li key={i} className="leading-relaxed">
+                            {renderInline(b)}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <ul className="list-disc pl-5 space-y-1.5 text-sm sm:text-[15px] text-slate-700">
+                        {sec.bullets.map((b, i) => (
+                          <li key={i} className="leading-relaxed">
+                            {renderInline(b)}
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                  )}
+                  {sec.table && (
+                    <div className="overflow-x-auto -mx-1 sm:mx-0">
+                      <table className="w-full text-sm sm:text-[15px] text-slate-700 border border-slate-200 rounded-lg border-separate border-spacing-0">
+                        <thead>
+                          <tr>
+                            {sec.table.headers.map((h, i) => (
+                              <th
+                                key={i}
+                                scope="col"
+                                className="text-left font-semibold text-slate-900 bg-slate-50 px-3 py-2.5 border-b border-slate-200 align-top"
+                              >
+                                {renderInline(h)}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sec.table.rows.map((row, ri) => (
+                            <tr key={ri} className="even:bg-slate-50/40">
+                              {row.map((cell, ci) => (
+                                <td
+                                  key={ci}
+                                  className="px-3 py-2.5 border-b border-slate-100 align-top leading-relaxed"
+                                >
+                                  {renderInline(cell)}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </section>
               ))}
@@ -522,9 +597,42 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 </section>
               )}
 
+              {activeArticle.secondaryImage && (
+                <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                  <SafeEditorialImage
+                    src={activeArticle.secondaryImage}
+                    alt={activeArticle.secondaryImageAlt || activeArticle.title}
+                    fallbackLabel={activeArticle.title}
+                    className="w-full max-h-[380px] object-cover"
+                  />
+                </div>
+              )}
+
+              {activeArticle.internalLinks && activeArticle.internalLinks.length > 0 && (
+                <section className="pt-6 border-t border-slate-200 space-y-3">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900">İlgili sayfalar</h2>
+                  <p className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">
+                    Bu konuyu uygulamaya dökmek için faydalı araç ve rehberler:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {activeArticle.internalLinks.map((id) => (
+                      <a
+                        key={id}
+                        {...linkProps(id)}
+                        className="block text-left p-4 bg-white border border-slate-200 hover:border-teal-400 rounded-lg transition-colors"
+                      >
+                        <div className="text-sm font-semibold text-slate-900">{PUBLIC_PAGE_LABEL[id]}</div>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <p className="text-sm text-slate-600">
-                  Bu özelliği hemen kendi ekibinizde ücretsiz deneyebilirsiniz.
+                  {isBlogArticle
+                    ? 'Anlatılan dengeyi hemen Hızlı Liste ekranında ücretsiz deneyebilirsiniz.'
+                    : 'Bu özelliği hemen kendi ekibinizde ücretsiz deneyebilirsiniz.'}
                 </p>
                 <button
                   type="button"
@@ -537,11 +645,14 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               </div>
             </div>
 
-            {/* Related topics */}
+            {/* Related topics / other blog posts */}
             <div className="space-y-3 pt-2">
-              <h2 className="text-sm font-semibold text-slate-900">Diğer tanıtım başlıkları</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isBlogArticle ? 'Diğer blog yazıları' : 'Diğer tanıtım başlıkları'}
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {TOPIC_ARTICLES.filter((t) => t.id !== activeArticle.id)
+                {(isBlogArticle ? BLOG_POSTS : TOPIC_ARTICLES)
+                  .filter((t) => t.id !== activeArticle.id)
                   .slice(0, 4)
                   .map((rel) => (
                     <a
@@ -554,9 +665,83 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                     </a>
                   ))}
               </div>
+              {isBlogArticle && (
+                <a
+                  {...linkProps('blog')}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800 hover:text-teal-950 pt-1"
+                >
+                  Tüm blog yazıları
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
 
           </article>
+        )}
+
+        {/* BLOG INDEX PAGE */}
+        {page === 'blog' && (
+          <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-7 sm:py-10 md:py-14 space-y-6 sm:space-y-8">
+            <header className="space-y-3 max-w-2xl">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
+                Blog
+              </h1>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Sağlık, güvenlik, itfaiye ve enerji sektörlerinde vardiya ve nöbet listesi hazırlamaya dair pratik yazılar. Her yazı, sahadaki gerçek sorunları ve bunları adil bir çizelgeyle çözmenin yollarını anlatır.
+              </p>
+            </header>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              {BLOG_POSTS.map((post) => (
+                <a
+                  key={post.id}
+                  {...linkProps(post.id)}
+                  className="group text-left bg-white border border-slate-200 hover:border-teal-400 rounded-xl overflow-hidden transition-colors flex flex-col"
+                >
+                  {post.featuredImage && (
+                    <div className="h-44 sm:h-48 w-full overflow-hidden border-b border-slate-200 bg-slate-100">
+                      <SafeEditorialImage
+                        src={post.featuredImage}
+                        alt={post.featuredImageAlt || post.title}
+                        fallbackLabel={post.title}
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                      />
+                    </div>
+                  )}
+                  <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="text-xs text-slate-500">
+                        <span>{post.kicker}</span>
+                        <span aria-hidden="true" className="mx-1.5">·</span>
+                        <span>{post.readTime}</span>
+                      </div>
+                      <h2 className="text-lg font-semibold text-slate-900 group-hover:text-teal-800 transition-colors leading-snug">
+                        {post.title}
+                      </h2>
+                      <p className="text-sm text-slate-600 leading-relaxed">{post.shortDesc}</p>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 pt-1">
+                      <span>Yazıyı oku</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-teal-50/60 border border-teal-200/80 rounded-xl p-4 sm:p-6">
+              <p className="text-sm text-slate-700">
+                Okuduğunuz düzeni kendi ekibinizde denemek ister misiniz? Hesapsız Hızlı Liste ile saniyeler içinde taslak çıkarın.
+              </p>
+              <a
+                {...linkProps('hizli-liste')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Hızlı Liste Yap
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
         )}
 
         {/* GUIDE PAGE */}
@@ -1030,7 +1215,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           <nav aria-label="Alt menü" className="grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-2 text-xs text-slate-600">
             <div className="space-y-2">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Araçlar</div>
-              {(['hizli-liste', 'topic-adalet', 'rehber', 'sss'] as PublicPageId[]).map((id) => (
+              {(['hizli-liste', 'topic-adalet', 'rehber', 'blog', 'sss'] as PublicPageId[]).map((id) => (
                 <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
                   {id === 'topic-adalet' ? 'Özellikler' : PUBLIC_PAGE_LABEL[id]}
                 </a>

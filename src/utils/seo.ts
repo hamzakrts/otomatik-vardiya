@@ -1,4 +1,5 @@
 import {
+  BLOG_POSTS,
   FAQ_ITEMS,
   PUBLIC_PAGE_LABEL,
   PUBLIC_PAGE_PATHS,
@@ -91,14 +92,46 @@ function buildStructuredData(pageId: PublicPageId | null): object | null {
     };
   }
 
-  // Guide / topic articles: Article + a breadcrumb back to the guide or home.
-  const article = TOPIC_ARTICLES.find((a) => a.id === pageId);
+  // Blog index: a Blog collection with a breadcrumb back to home.
+  if (pageId === 'blog') {
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Blog',
+          '@id': `${SITE}${PUBLIC_PAGE_PATHS.blog}#blog`,
+          name: 'Otomatik Vardiya Blog',
+          url: canonicalUrl(PUBLIC_PAGE_PATHS.blog),
+          inLanguage: 'tr-TR',
+          publisher: { '@id': `${SITE}/#org` },
+          blogPost: BLOG_POSTS.map((post) => ({
+            '@type': 'BlogPosting',
+            headline: post.title,
+            description: post.shortDesc,
+            url: canonicalUrl(PUBLIC_PAGE_PATHS[post.id]),
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Ana Sayfa', item: `${SITE}/` },
+            { '@type': 'ListItem', position: 2, name: 'Blog', item: canonicalUrl(PUBLIC_PAGE_PATHS.blog) },
+          ],
+        },
+      ],
+    };
+  }
+
+  // Guide / topic / blog articles: Article + a breadcrumb back to the section or home.
+  const article = TOPIC_ARTICLES.find((a) => a.id === pageId) ?? BLOG_POSTS.find((a) => a.id === pageId);
   if (article && pageId) {
     const path = PUBLIC_PAGE_PATHS[pageId];
     const isGuide = pageId.startsWith('rehber');
+    const isBlog = pageId.startsWith('blog-');
     const crumbs = [
       { name: 'Ana Sayfa', item: `${SITE}/` },
       ...(isGuide ? [{ name: 'Rehber', item: canonicalUrl(PUBLIC_PAGE_PATHS.rehber) }] : []),
+      ...(isBlog ? [{ name: 'Blog', item: canonicalUrl(PUBLIC_PAGE_PATHS.blog) }] : []),
       { name: PUBLIC_PAGE_LABEL[pageId], item: canonicalUrl(path) },
     ];
     return {
