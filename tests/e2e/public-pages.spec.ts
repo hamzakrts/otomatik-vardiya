@@ -36,6 +36,16 @@ const BLOG_POST_PATHS = [
   '/blog/polis-merkezi-devriye-vardiya-duzeni',
   '/blog/itfaiye-istasyonu-vardiya-devri-koordinasyon',
   '/blog/petrol-ofisi-calisanlari-vardiya-sistemi',
+  '/blog/acil-servis-triyaj-vardiya-sistemi-ve-nobet-listesi',
+  '/blog/vardiya-sisteminde-haftalik-calisma-saati-izin-ve-fazla-mesai-hesabi',
+  '/blog/vardiya-yonetiminde-devir-teslim-kidem-dengesi-ve-shift-modeli',
+  '/blog/vardiya-degisim-sablonlari-shift-sozlugu-ve-hizli-liste-rehberi',
+  '/blog/vardiya-listesi-olusturma-rehberi-duzen-ve-guncelleme',
+  '/blog/fabrika-vardiya-sistemi-uclu-shift-ve-liste-duzeni',
+  '/blog/cagri-merkezi-vardiya-duzeni-pik-saat-ve-shift-rotasyonu',
+  '/blog/fastfood-vardiya-sistemi-kapanis-shift-ve-liste',
+  '/blog/giyim-magazacilik-vardiya-plani-hafta-sonu-shift-ve-liste',
+  '/blog/ozel-guvenlik-vardiya-sistemi-12-24-shift-ve-liste',
 ] as const;
 
 async function jsonLd(page: Page): Promise<any | null> {
@@ -117,6 +127,20 @@ test.describe('public pages SEO', () => {
     await page.goto('/blog/ebe-hemsire-vardiya-ve-nobet-listesi', { waitUntil: 'networkidle' });
     await expect(page.locator('table').first()).toBeVisible();
     await expect(page.locator('table thead th').first()).toContainText('Kontrol Kalemi');
+  });
+
+  test('template post renders blockquote shift-change templates', async ({ page }) => {
+    await page.goto('/blog/vardiya-degisim-sablonlari-shift-sozlugu-ve-hizli-liste-rehberi', {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.locator('blockquote').first()).toBeVisible();
+    await expect(page.locator('blockquote').first()).toContainText('Vardiya Değişim Talebi');
+  });
+
+  test('home shows a Bloglar section linking to /blog', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: 'Bloglar', exact: true })).toBeVisible();
+    await expect(page.locator('a[href="/blog"]').first()).toBeVisible();
   });
 
   test('titles are unique across pages', async ({ page }) => {

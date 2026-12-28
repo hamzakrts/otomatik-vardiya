@@ -13,10 +13,11 @@ import React from 'react';
  *  - 'liste-alti'   below the generated list (Hızlı Liste output)
  *  - 'form-alti'    the gap below the form / rules, before the schedule
  *  - 'footer-ustu'  just above the footer
+ *  - 'blog-arasi'   between rows of blog cards on the home page's "Bloglar" section
  *
  * The box has a fixed minimum height so it cannot shift the content around it (CLS).
  */
-export type AdPlacement = 'liste-alti' | 'form-alti' | 'footer-ustu';
+export type AdPlacement = 'liste-alti' | 'form-alti' | 'footer-ustu' | 'blog-arasi';
 
 export const AD_SLOTS_ENABLED = String(import.meta.env.VITE_AD_SLOTS ?? '').trim().toLowerCase() === 'on';
 

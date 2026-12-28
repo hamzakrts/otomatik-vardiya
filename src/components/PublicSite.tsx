@@ -19,22 +19,67 @@ import {
   TopicArticle,
 } from '../data/publicContent';
 
+/** True for a URL that points at the site's own home (so it routes in-app). */
+function isHomeUrl(url: string): boolean {
+  const bare = url.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+  return bare === 'otomatikvardiya.com' || url === '/' || url === '';
+}
+
 /**
- * Renders the lightweight inline markers used in editorial/blog copy: **bold** becomes
- * <strong> and `brand` becomes a quietly emphasised span (the brand name, not code).
- * Topic articles carry no markers, so this is a no-op for them.
+ * Renders the lightweight inline markers used in editorial/blog copy: **bold** → <strong>,
+ * *italic* → <em>, `brand` → a quietly emphasised span, and [text](url) → a link (routed
+ * in-app when it points at the site's home, otherwise a safe new-tab external link).
+ * Topic articles carry no markers, so this is a no-op for them. `onHome` navigates home.
  */
-function renderInline(text: string): React.ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+function renderInline(text: string, onHome?: () => void): React.ReactNode {
+  const parts = text.split(/(\*\*\[[^\]]+\]\([^)]+\)\*\*|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g);
   return parts.map((part, i) => {
+    const boldLink = /^\*\*\[([^\]]+)\]\(([^)]+)\)\*\*$/.exec(part);
+    if (boldLink) {
+      return (
+        <strong key={i} className="font-semibold">
+          {renderMdLink(boldLink[1], boldLink[2], i, onHome)}
+        </strong>
+      );
+    }
+    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+    if (link) return renderMdLink(link[1], link[2], i, onHome);
     if (/^\*\*[^*]+\*\*$/.test(part)) {
       return <strong key={i} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>;
+    }
+    if (/^\*[^*\n]+\*$/.test(part)) {
+      return <em key={i}>{part.slice(1, -1)}</em>;
     }
     if (/^`[^`]+`$/.test(part)) {
       return <span key={i} className="font-medium text-slate-900">{part.slice(1, -1)}</span>;
     }
     return <React.Fragment key={i}>{part}</React.Fragment>;
   });
+}
+
+function renderMdLink(label: string, url: string, key: number, onHome?: () => void): React.ReactNode {
+  const cls = 'text-teal-800 font-medium underline underline-offset-2 hover:text-teal-950';
+  if (isHomeUrl(url)) {
+    return (
+      <a
+        key={key}
+        href="/"
+        className={cls}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          onHome?.();
+        }}
+      >
+        {label}
+      </a>
+    );
+  }
+  return (
+    <a key={key} href={url} target="_blank" rel="noopener noreferrer" className={cls}>
+      {label}
+    </a>
+  );
 }
 import { PWAInstallButton } from './PWAInstallButton';
 import { AdSlot } from './AdSlot';
@@ -147,6 +192,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   const activeArticle: TopicArticle | undefined =
     TOPIC_ARTICLES.find((a) => a.id === page) ?? BLOG_POSTS.find((a) => a.id === page);
   const isBlogArticle = activeArticle ? page.startsWith('blog-') : false;
+  /** Inline markdown (bold/italic/brand/links) with in-app links routed to home. */
+  const inlineMd = (t: string) => renderInline(t, () => go('home'));
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FA] text-[#0F172A]">
@@ -419,6 +466,67 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               </div>
             </section>
 
+            {/* Bloglar — sektör sektör pratik yazılar (home) */}
+            <section className="bg-white border-y border-slate-200">
+              <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 sm:py-14 md:py-16 space-y-6 sm:space-y-8">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="max-w-xl space-y-2">
+                    <h2 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+                      Bloglar
+                    </h2>
+                    <p className="text-sm md:text-base text-slate-600 leading-relaxed">
+                      Sağlıktan güvenliğe, fabrikadan perakendeye vardiya ve nöbet listesi hazırlamaya dair sektör sektör pratik yazılar.
+                    </p>
+                  </div>
+                  <a
+                    {...linkProps('blog')}
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-800 hover:text-teal-950"
+                  >
+                    Tümünü Gör
+                    <ArrowRight className="w-4 h-4" />
+                  </a>
+                </div>
+
+                {[0, 3].map((start) => (
+                  <React.Fragment key={start}>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                      {BLOG_POSTS.slice(start, start + 3).map((post) => (
+                        <a
+                          key={post.id}
+                          {...linkProps(post.id)}
+                          className="group text-left bg-white border border-slate-200 hover:border-teal-400 rounded-xl overflow-hidden transition-colors flex flex-col"
+                        >
+                          {post.featuredImage && (
+                            <div className="h-40 w-full overflow-hidden border-b border-slate-200 bg-slate-100">
+                              <SafeEditorialImage
+                                src={post.featuredImage}
+                                alt={post.featuredImageAlt || post.title}
+                                fallbackLabel={post.title}
+                                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                              />
+                            </div>
+                          )}
+                          <div className="p-4 sm:p-5 flex-1 flex flex-col gap-2">
+                            <div className="text-xs text-slate-500">
+                              <span>{post.kicker}</span>
+                              <span aria-hidden="true" className="mx-1.5">·</span>
+                              <span>{post.readTime}</span>
+                            </div>
+                            <h3 className="text-base font-semibold text-slate-900 group-hover:text-teal-800 transition-colors leading-snug">
+                              {post.title}
+                            </h3>
+                            <p className="text-sm text-slate-600 leading-relaxed line-clamp-3">{post.shortDesc}</p>
+                          </div>
+                        </a>
+                      ))}
+                    </div>
+                    {/* Küçük reklam/AdSense slotu (placeholder; VITE_AD_SLOTS=on değilse hiçbir şey çizmez) */}
+                    <AdSlot placement="blog-arasi" />
+                  </React.Fragment>
+                ))}
+              </div>
+            </section>
+
             {/* Visible FAQ Section for Users & Search Crawlers */}
             <section className="max-w-[1200px] mx-auto px-4 md:px-6 py-10 sm:py-14 md:py-16 space-y-6 sm:space-y-8">
               <div className="max-w-2xl space-y-2">
@@ -489,11 +597,11 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 {activeArticle.title}
               </h1>
               <p className="text-sm sm:text-base md:text-lg text-slate-600 leading-relaxed">
-                {renderInline(activeArticle.intro)}
+                {inlineMd(activeArticle.intro)}
               </p>
               {activeArticle.introExtra?.map((p, i) => (
                 <p key={i} className="text-sm sm:text-base md:text-lg text-slate-600 leading-relaxed">
-                  {renderInline(p)}
+                  {inlineMd(p)}
                 </p>
               ))}
             </header>
@@ -510,12 +618,18 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             )}
 
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-8">
-              {activeArticle.sections.map((sec) => (
-                <section key={sec.heading} className="space-y-2.5 sm:space-y-3">
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900">{sec.heading}</h2>
+              {activeArticle.sections.map((sec, si) => (
+                <section key={si} className="space-y-2.5 sm:space-y-3">
+                  {sec.heading && (
+                    sec.level === 3 ? (
+                      <h3 className="text-base sm:text-lg font-semibold text-slate-900">{sec.heading}</h3>
+                    ) : (
+                      <h2 className="text-lg sm:text-xl font-bold text-slate-900">{sec.heading}</h2>
+                    )
+                  )}
                   {sec.paragraphs.map((p, i) => (
                     <p key={i} className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">
-                      {renderInline(p)}
+                      {inlineMd(p)}
                     </p>
                   ))}
                   {sec.bullets && sec.bullets.length > 0 && (
@@ -523,7 +637,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                       <ol className="list-decimal pl-5 space-y-1.5 text-sm sm:text-[15px] text-slate-700">
                         {sec.bullets.map((b, i) => (
                           <li key={i} className="leading-relaxed">
-                            {renderInline(b)}
+                            {inlineMd(b)}
                           </li>
                         ))}
                       </ol>
@@ -531,11 +645,24 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                       <ul className="list-disc pl-5 space-y-1.5 text-sm sm:text-[15px] text-slate-700">
                         {sec.bullets.map((b, i) => (
                           <li key={i} className="leading-relaxed">
-                            {renderInline(b)}
+                            {inlineMd(b)}
                           </li>
                         ))}
                       </ul>
                     )
+                  )}
+                  {sec.quote && sec.quote.length > 0 && (
+                    <blockquote className="border-l-4 border-teal-300 bg-slate-50 rounded-r-lg px-4 py-3 space-y-1 text-sm sm:text-[15px] text-slate-700">
+                      {sec.quote.map((line, i) =>
+                        line === '' ? (
+                          <div key={i} className="h-2" aria-hidden="true" />
+                        ) : (
+                          <p key={i} className="leading-relaxed">
+                            {inlineMd(line)}
+                          </p>
+                        )
+                      )}
+                    </blockquote>
                   )}
                   {sec.table && (
                     <div className="overflow-x-auto -mx-1 sm:mx-0">
@@ -548,7 +675,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                                 scope="col"
                                 className="text-left font-semibold text-slate-900 bg-slate-50 px-3 py-2.5 border-b border-slate-200 align-top"
                               >
-                                {renderInline(h)}
+                                {inlineMd(h)}
                               </th>
                             ))}
                           </tr>
@@ -561,7 +688,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                                   key={ci}
                                   className="px-3 py-2.5 border-b border-slate-100 align-top leading-relaxed"
                                 >
-                                  {renderInline(cell)}
+                                  {inlineMd(cell)}
                                 </td>
                               ))}
                             </tr>

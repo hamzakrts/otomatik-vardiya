@@ -21,7 +21,17 @@ export type PublicPageId =
   | 'blog-anestezi'
   | 'blog-polis'
   | 'blog-itfaiye'
-  | 'blog-petrol';
+  | 'blog-petrol'
+  | 'blog-acil-triyaj'
+  | 'blog-haftalik-saat-mesai'
+  | 'blog-devir-kidem-shift'
+  | 'blog-degisim-sablon-sozluk'
+  | 'blog-liste-duzen-guncelleme'
+  | 'blog-fabrika'
+  | 'blog-cagri-merkezi'
+  | 'blog-fastfood'
+  | 'blog-magaza'
+  | 'blog-ozel-guvenlik';
 
 /** Real URL path of every public page (also used by sitemap.xml). */
 export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
@@ -48,6 +58,16 @@ export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
   'blog-polis': '/blog/polis-merkezi-devriye-vardiya-duzeni',
   'blog-itfaiye': '/blog/itfaiye-istasyonu-vardiya-devri-koordinasyon',
   'blog-petrol': '/blog/petrol-ofisi-calisanlari-vardiya-sistemi',
+  'blog-acil-triyaj': '/blog/acil-servis-triyaj-vardiya-sistemi-ve-nobet-listesi',
+  'blog-haftalik-saat-mesai': '/blog/vardiya-sisteminde-haftalik-calisma-saati-izin-ve-fazla-mesai-hesabi',
+  'blog-devir-kidem-shift': '/blog/vardiya-yonetiminde-devir-teslim-kidem-dengesi-ve-shift-modeli',
+  'blog-degisim-sablon-sozluk': '/blog/vardiya-degisim-sablonlari-shift-sozlugu-ve-hizli-liste-rehberi',
+  'blog-liste-duzen-guncelleme': '/blog/vardiya-listesi-olusturma-rehberi-duzen-ve-guncelleme',
+  'blog-fabrika': '/blog/fabrika-vardiya-sistemi-uclu-shift-ve-liste-duzeni',
+  'blog-cagri-merkezi': '/blog/cagri-merkezi-vardiya-duzeni-pik-saat-ve-shift-rotasyonu',
+  'blog-fastfood': '/blog/fastfood-vardiya-sistemi-kapanis-shift-ve-liste',
+  'blog-magaza': '/blog/giyim-magazacilik-vardiya-plani-hafta-sonu-shift-ve-liste',
+  'blog-ozel-guvenlik': '/blog/ozel-guvenlik-vardiya-sistemi-12-24-shift-ve-liste',
 };
 
 /** One name per page, used by the menu, footer, breadcrumb and browser title. */
@@ -75,6 +95,16 @@ export const PUBLIC_PAGE_LABEL: Record<PublicPageId, string> = {
   'blog-polis': 'Polis Merkezi ve Devriye Vardiya Düzeni',
   'blog-itfaiye': 'İtfaiye İstasyonu Vardiya Devri ve Koordinasyon',
   'blog-petrol': 'Petrol Ofisi Çalışanları Vardiya Sistemi',
+  'blog-acil-triyaj': 'Acil Servis Triyajında Vardiya Sistemi',
+  'blog-haftalik-saat-mesai': 'Haftalık Çalışma Saati, İzin ve Fazla Mesai',
+  'blog-devir-kidem-shift': 'Devir Teslim, Kıdem Dengesi ve Shift Modeli',
+  'blog-degisim-sablon-sozluk': 'Vardiya Değişim Şablonları ve Shift Sözlüğü',
+  'blog-liste-duzen-guncelleme': 'Vardiya Listesi Düzeni ve Güncelleme Rehberi',
+  'blog-fabrika': 'Fabrika Vardiya Sistemi ve Üçlü Shift',
+  'blog-cagri-merkezi': 'Çağrı Merkezi Vardiya Düzeni',
+  'blog-fastfood': 'Fastfood Vardiya Sistemi',
+  'blog-magaza': 'Giyim ve Mağazacılıkta Vardiya Planı',
+  'blog-ozel-guvenlik': 'Özel Güvenlik Vardiya Sistemi',
 };
 
 /** Middle breadcrumb step for grouped pages. */
@@ -95,6 +125,16 @@ export const PUBLIC_PAGE_SECTION: Partial<Record<PublicPageId, string>> = {
   'blog-polis': 'Blog',
   'blog-itfaiye': 'Blog',
   'blog-petrol': 'Blog',
+  'blog-acil-triyaj': 'Blog',
+  'blog-haftalik-saat-mesai': 'Blog',
+  'blog-devir-kidem-shift': 'Blog',
+  'blog-degisim-sablon-sozluk': 'Blog',
+  'blog-liste-duzen-guncelleme': 'Blog',
+  'blog-fabrika': 'Blog',
+  'blog-cagri-merkezi': 'Blog',
+  'blog-fastfood': 'Blog',
+  'blog-magaza': 'Blog',
+  'blog-ozel-guvenlik': 'Blog',
 };
 
 export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description: string }> = {
@@ -160,6 +200,46 @@ export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description
     title: 'Petrol Ofisi Çalışanları Vardiya Sistemi · Otomatik Vardiya',
     description: 'Akaryakıt istasyonlarında pompa, market ve kasa vardiyasını, gece nöbetini ve kasa devrini dengeleyen pratik vardiya listesi nasıl kurulur?',
   },
+  'blog-acil-triyaj': {
+    title: 'Acil Servis Triyajında Vardiya Sistemi · Otomatik Vardiya',
+    description: 'Acil servis triyajında 8/16 ve 24 saatlik vardiya düzeni, kıdem dengesi, devir teslim sorunları ve otomatikvardiya.com ile adil nöbet listesi oluşturma rehberi.',
+  },
+  'blog-haftalik-saat-mesai': {
+    title: 'Haftalık Çalışma Saati, İzin ve Fazla Mesai Hesabı · Otomatik Vardiya',
+    description: '40, 45 ve 48 saatlik düzenlerde hafta tatili hesabı, izin günü rotasyonu, +8/+16 fazla mesai dengeleme ve resmi tatil nöbeti kuralları. otomatikvardiya.com rehberi.',
+  },
+  'blog-devir-kidem-shift': {
+    title: 'Vardiya Devir Teslim ve Doğru Shift Modeli · Otomatik Vardiya',
+    description: 'WhatsApp gruplarında kaybolan vardiya değişim mesajlarını bitirme, gece vardiyasında kıdem dengesi kurma ve 8 saatlik 3\'lü shift ile 12/24 nöbet karşılaştırması.',
+  },
+  'blog-degisim-sablon-sozluk': {
+    title: 'Vardiya Değişim Şablonları ve Shift Sözlüğü · Otomatik Vardiya',
+    description: 'Hazır vardiya değişim mesajı ve dilekçe şablonları, vardiya/shift/nöbet terimleri sözlüğü ve adil liste oluştururken dikkat edilecek 7 madde. otomatikvardiya.com rehberi.',
+  },
+  'blog-liste-duzen-guncelleme': {
+    title: 'Vardiya Listesi Düzeni ve Güncelleme Rehberi · Otomatik Vardiya',
+    description: 'Ekipler için vardiya çizelgesini tek merkezde tutma, doğru görsel/tablo düzeniyle okunabilirliği artırma ve liste güncellemelerini sorunsuz yönetme rehberi. otomatikvardiya.com.',
+  },
+  'blog-fabrika': {
+    title: 'Fabrika Vardiya Sistemi: Üçlü Shift ve Liste · Otomatik Vardiya',
+    description: 'Fabrikada üçlü vardiya, hat dengesi, gece vardiyası rotasyonu ve fazla mesai takibini bozmadan adil bir üretim vardiya listesi nasıl kurulur?',
+  },
+  'blog-cagri-merkezi': {
+    title: 'Çağrı Merkezi Vardiya Düzeni ve Shift Rotasyonu · Otomatik Vardiya',
+    description: 'Çağrı merkezinde pik saatler, mola ve vardiya çakışması, hafta sonu adaleti ve shift rotasyonunu dengeleyen verimli bir nöbet listesi nasıl oluşturulur?',
+  },
+  'blog-fastfood': {
+    title: 'Fastfood Vardiya Sistemi ve Kapanış Shift\'i · Otomatik Vardiya',
+    description: 'Fastfood şubelerinde part-time shift, split shift yorgunluğu, kapanış ve açılış devrini dengeleyen esnek bir vardiya çizelgesi nasıl kurulur?',
+  },
+  'blog-magaza': {
+    title: 'Giyim ve Mağazacılıkta Vardiya Planı · Otomatik Vardiya',
+    description: 'AVM ve giyim mağazalarında hafta sonu shift\'i, kasa dengesi, depo/mal kabul günleri ve izin sırasını dengeleyen bir mağaza vardiya planı nasıl kurulur?',
+  },
+  'blog-ozel-guvenlik': {
+    title: 'Özel Güvenlik Vardiya Sistemi: 12/24 Shift · Otomatik Vardiya',
+    description: 'Özel güvenlikte 12/24 ve 8 saatlik shift, nokta listesi, dinlenme süresi ve fazla mesai dengesini koruyan şeffaf bir nöbet çizelgesi nasıl kurulur?',
+  },
 };
 
 export interface ArticleTable {
@@ -169,12 +249,16 @@ export interface ArticleTable {
 
 export interface ArticleSection {
   heading: string;
+  /** Heading level: 2 (default) for main sections, 3 for sub-sections. */
+  level?: 2 | 3;
   paragraphs: string[];
   bullets?: string[];
   /** Render bullets as an ordered <ol> instead of a bulleted <ul>. */
   ordered?: boolean;
   /** Optional comparison table rendered after the paragraphs and bullets. */
   table?: ArticleTable;
+  /** Optional blockquote block (e.g. a copy-paste template); one entry per line, '' = blank line. */
+  quote?: string[];
 }
 
 export interface TopicArticle {
@@ -756,6 +840,627 @@ export const BLOG_POSTS: TopicArticle[] = [
       },
     ],
     internalLinks: ['hizli-liste', 'rehber-liste-hazirlama', 'topic-adalet', 'sss'],
+  },
+  {
+    id: 'blog-acil-triyaj',
+    kicker: 'Sağlık & Acil',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-acil-triyaj.jpg`,
+    featuredImageAlt: 'Acil servis triyaj masasında nöbet listesini kontrol eden sağlık ekibi',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-acil-triyaj-2.jpg`,
+    secondaryImageAlt: 'Acil serviste gece vardiyasında görev yapan hemşireler',
+    title: 'Acil Servis Triyajında Vardiya Sistemi: Kırmızı-Sarı-Yeşil Alan Dengesi ve Liste Krizini Bitirme',
+    shortDesc:
+      'Acil servis triyajında 8/16 ve 24 saatlik vardiya düzeni, kıdem dengesi ve devir teslim sorunlarını çözen adil bir nöbet listesi nasıl kurulur?',
+    readTime: '5 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Acil serviste işin rengi kapıdaki ambulansın sireninden çok, triyaj masasının önündeki kuyruktan belli olur. Sabah 08.00\'de başlayan bir nöbetin öğlene kadar nasıl akacağını kimse tahmin edemez; bir anda iki trafik kazası, üç göğüs ağrısı ve on beş yeşil alan hastası aynı dakikaya yığılır. Böyle bir ortamda vardiya listesi sadece "kim saat kaçta gelecek" tablosu değildir. Kimin hangi alanda ne kadar süre ayakta kalacağını, kimin kritik hastada tek başına kalmayacağını belirleyen görünmez bir güvenlik ağıdır.',
+    introExtra: [
+      'Kâğıt üstünde her şey düzenli görünür: ekip üçlü vardiyaya ya da 16/24 saatlik nöbet düzenine bölünür, aylık çalışma saati toplanır ve liste panoya asılır. Ama sahada iş ilk haftadan bozulmaya başlar.',
+    ],
+    sections: [
+      {
+        heading: 'Triyajda en sık patlayan 4 liste sorunu',
+        paragraphs: [],
+        ordered: true,
+        bullets: [
+          '**Kıdem ve tecrübe dengesizliği:** Triyaj, acil servisin en hızlı karar verilen yeridir. Gece vardiyasına veya hafta sonu yoğunluğuna yalnızca yeni başlayan iki hemşireyi yan yana yazmak, hastanın bekleme süresini de ekibin stresini de katlar. Deneyimli bir isimle yeni personelin aynı shift içinde eşleşmesi gerekir.',
+          '**Alan kilitlenmesi (Hep aynı kişi aynı masada):** Bazı listelerde "eli hızlı" diye aynı kişi ay boyunca kırmızı alanda ya da triyajda tutulur. Birkaç hafta sonra tükenmişlik başlar, odak düşer ve ekip içinde "bana hep zor alan düşüyor" huzursuzluğu büyür.',
+          '**Son dakika rapor ve değişim zinciri:** Acilde bir kişi rapor aldığında ya da mazeret bildirdiğinde WhatsApp grubu alev alır. "Ben cuma gecesini alırım ama pazartesi gündüzü verirsen" mesajları arasında asıl güncel listenin hangisi olduğu kaybolur.',
+          '**Hafta sonu ve resmi tatil adaletsizliği:** Excel\'de gözden kaçan küçük bir kayma, bir personelin ayda üç hafta sonu nöbeti tutmasına, diğerinin ise neredeyse tüm cumartesileri boş geçirmesine yol açar. Ay sonunda fazla mesai tablosu açıldığında itirazlar başlar.',
+        ],
+      },
+      {
+        heading: 'İyi bir acil servis vardiya çizelgesi nasıl kurulur?',
+        paragraphs: [
+          'Sahada sorun çıkarmayan bir liste için saatleri dağıtmadan önce üç temel kuralı kilitlemek gerekir:',
+        ],
+        table: {
+          headers: ['Kural Başlığı', 'Kötü Uygulama', 'Sağlıklı Uygulama'],
+          rows: [
+            ['**Dinlenme Aralığı**', 'Gece nöbetinden çıkan personeli ertesi gün öğlene veya tekrardan geceye yazmak', 'Nöbet çıkışı zorunlu dinlenme süresini korumak'],
+            ['**Hafta Sonu / İzin Dengesi**', 'Rastgele boşluk doldurarak izinleri dağıtmak', 'İzin günlerini (1 gün / 2 gün / rotasyon) eşit aralıkla bölmek'],
+            ['**Fazla Mesai Takibi**', 'Ay sonunda "eksik/fazla" saati kâğıt üzerinden saymaya çalışmak', 'Tüm ekipte fazla mesai farkını (+8, +16 saat vb.) baştan dengelemek'],
+          ],
+        },
+      },
+      {
+        heading: '',
+        paragraphs: [
+          'Örnek olarak 12 kişilik bir triyaj ve acil bakım ekibinde haftalık 40/45 saat çerçevesi kurulurken, her shiftte en az bir kıdemli personelin bulunması ve aynı kişinin iki hafta üst üste hafta sonu gecesine kalmaması temel hedef olmalıdır. Aksi halde devir teslim saatlerinde yalnızca hasta notları değil, ekip içi gerginlik de bir sonraki ekibe devredilir.',
+        ],
+      },
+      {
+        heading: 'Excel ve WhatsApp karmaşasından kurtulmak',
+        paragraphs: [
+          'Sorumlu hemşirenin veya birim yöneticisinin vakti, her ayın son haftasında hücre kaydırıp formül düzeltmeye gitmemeli. Kuralları baştan tanımlayıp herkese aynı şeffaflıkla uygulamak hem liste üzerindeki tartışmaları keser hem de personelin kendi özel hayatını önceden planlamasını sağlar.',
+          '**[otomatikvardiya.com](https://otomatikvardiya.com)** ile haftalık zorunlu çalışma sürenizi, izin günü sayınızı ve ekip kurallarınızı tek seferde girerek adil bir vardiya çizelgesi oluşturabilirsiniz. Hızlı liste akışıyla saniyeler içinde deneme taslağı çıkarabilir, ekip yönetimi tarafında ise değişim taleplerini ve güncel shift listesini tüm kadroyla tek merkezden paylaşabilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-ebe-hemsire', 'rehber-yillik-mesai', 'sss'],
+  },
+  {
+    id: 'blog-haftalik-saat-mesai',
+    kicker: 'Kural, Hesap & Haklar',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-haftalik-saat-mesai.jpg`,
+    featuredImageAlt: 'Haftalık çalışma saati ve fazla mesai hesabını inceleyen vardiya sorumlusu',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-haftalik-saat-mesai-2.jpg`,
+    secondaryImageAlt: 'Aylık vardiya çizelgesi ve izin günlerini planlayan yönetici',
+    title: 'Vardiya Sisteminde Haftalık Çalışma Saati, İzin Dengesi ve Fazla Mesai Nasıl Hesaplanır?',
+    shortDesc:
+      '40, 45 ve 48 saatlik düzenlerde hafta tatili, izin günü rotasyonu, +8/+16 fazla mesai dengeleme ve resmi tatil nöbeti kuralları tek rehberde.',
+    readTime: '6 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiya listesi hazırlarken asıl kavga çoğu zaman "kim erken çıktı"dan değil, ayın son gününde açılan o tek tablodan çıkar: **haftalık zorunlu saat tutuyor mu, izinler adil mi, fazla mesai kimin sırtına bindi?** Kâğıt üstünde 8 saatlik shift veya 12/24 nöbet yazmak kolaydır; ama vardiya sisteminde kuralı baştan kilitlemezseniz ay sonunda hem ekip yorulur hem bordro/çizelge hesabı birbirine girer.',
+    introExtra: [
+      'Özellikle sağlık, üretim, güvenlik, çağrı merkezi ve perakende gibi 7/24 dönen ekiplerde vardiya çizelgesi bir "saat doldurma" aracı değil, **denge mekanizması** olmak zorunda.',
+    ],
+    sections: [
+      {
+        heading: '1. Haftalık zorunlu çalışma süresi ve hafta tatili mantığı',
+        paragraphs: [
+          'Çalışma düzenini kurarken ilk soru "kaç vardiya var?" değil, "bu ekibin haftalık hedef saati kaç?" olmalıdır.',
+        ],
+        bullets: [
+          '**40 saatlik düzenler:** Genellikle 5 tam gün × 8 saat ya da dengelenmiş shift bloklarıyla kurulur. Hafta tatili kopuk değil, toparlanmaya izin verecek biçimde planlanmalıdır.',
+          '**45 saatlik düzenler:** Sanayi ve pek çok özel sektör vardiyasında sık görülür. Haftalık saati tek bir haftada şişirip ertesi hafta boşaltmak yerine, ay geneline yayılan bir çizelge daha az fire verir.',
+          '**48 saat ve üzeri / nöbetli yapılar:** 12/24 veya 24/48 gibi döngülerde toplam saatin yanı sıra **ardışık gece sayısı** ve **nöbet çıkışı dinlenme penceresi** kritik hale gelir.',
+        ],
+      },
+      {
+        heading: 'İzin günü dağıtımında 3 yaygın hata',
+        level: 3,
+        paragraphs: [],
+        ordered: true,
+        bullets: [
+          '**Rastgele boşluk doldurma:** "Şurada iki kişi boş, birine izin yazayım" yaklaşımı ay sonunda tek gün izinde sıkışan personeller üretir.',
+          '**İzinleri ay sonuna yığma:** İlk üç hafta tam/fazla mesai yaptırıp son hafta toplu izin vermek, sahadaki kadro açığını büyütür.',
+          '**Pazar/hafta sonu körlüğü:** Herkese eşit sayıda hafta sonu tatili düşüp düşmediğini kontrol etmeden yayınlanan liste, ekip içi huzursuzluğun ilk kıvılcımıdır.',
+        ],
+      },
+      {
+        heading: '2. Fazla mesai hesabı ve dengeleme (+8, +16 saat nasıl eritilir?)',
+        paragraphs: [
+          'Sahada rapor, ani sevkiyat, yoğunluk piki veya eksik kadro yüzünden sapma olması kaçınılmazdır. Asıl fark, bu sapmanın **kayıt altına alınıp eşitlenmesinde** ortaya çıkar.',
+        ],
+        table: {
+          headers: ['Durum', 'Sahadaki Tipik Belirti', 'Dengeleme Yaklaşımı'],
+          rows: [
+            ['**+8 saat fazla**', 'Bir ekip arkadaşının tek bir ek shift girmesi', 'Sonraki döngüde öncelikli izin veya daha hafif slot ataması'],
+            ['**+16 saat fazla**', 'Ay içinde iki ayrı ek nöbet / uzayan devir', 'Rotasyon puanına işleyip takip eden ayda hafta sonu muafiyeti'],
+            ['**Eksik saat**', 'Rapor, mazeret veya düşük yoğunlukta erken çıkış', 'Keyfi ceza yerine kurala bağlı telafi/denge penceresi'],
+            ['**Devir sarkması**', '15–30 dk uzayan teslimler', 'Sürekli aynı kişiye binen kapanış/açılışları dönüşümlü dağıtmak'],
+          ],
+        },
+      },
+      {
+        heading: '',
+        paragraphs: [
+          'Pratik bir kural: fazla mesaiyi yalnızca "saat toplamı" olarak değil, **hangi gün ve hangi vardiyada** biriktiğine bakarak dengeleyin. Gece vardiyasında biriken +8 saat ile sakin bir gündüz eklemesi aynı yorgunlukta değildir.',
+        ],
+      },
+      {
+        heading: '3. Bayram, yılbaşı ve resmi tatil nöbetlerinde adil rotasyon',
+        paragraphs: [
+          'Resmi tatil listeleri vardiya yöneticilerinin en çok terlediği yerdir. Çözüm, her bayramda sıfırdan pazarlık yapmak değil, **geçmiş dönem kaydına dayalı rotasyon** kurmaktır.',
+        ],
+        bullets: [
+          '**Önceki yıl / dönem kaydı:** Geçen bayramda çalışan kadro bu kez öncelikli izin havuzuna alınır.',
+          '**Çift vardiya kilidi:** Aynı kişiye hem arife gecesi hem bayramın ilk günü yazmaktan kaçının.',
+          '**Mazeret / rapor yedek planı:** Tatil günü rapor gelirse WhatsApp\'ta açık artırma açmak yerine, gönüllü/denge puanı düşük havuzdan sırayla yedek çağırın.',
+        ],
+      },
+      {
+        heading: '4. Liste yayınlamadan önce 5 dakikalık kontrol',
+        paragraphs: ['Vardiya çizelgesini ekibe açmadan önce şu beş satıra bakın:'],
+        ordered: true,
+        bullets: [
+          'Ardışık gece vardiyası sınırı aşılmış mı?',
+          'Haftalık çalışma süresi ve izin günü sayısı herkes için tutarlı mı?',
+          'Kıdemli ve yeni başlayan personel kritik saatlerde dengelenmiş mi?',
+          'Hafta sonu ve resmi tatil yükü son 2–3 dönemin ortalamasıyla uyumlu mu?',
+          'Değişim/rapor sonrası güncellenen liste tek bir yerde mi duruyor?',
+        ],
+      },
+      {
+        heading: '5. Excel formülleri yerine kural tabanlı liste',
+        paragraphs: [
+          'Saatleri elle toplayıp kimin kaç hafta sonu nöbeti tuttuğunu göz kararı takip etmek, liste büyüdükçe hataya açık hale gelir. **[otomatikvardiya.com](https://otomatikvardiya.com)** üzerinden haftalık zorunlu çalışma sürenizi, izin günü kuralınızı ve denge yapınızı tanımlayarak daha tutarlı bir vardiya listesi oluşturabilir; hızlı taslak ekranından ekip yönetimine uzanan akışla fazla mesai ve izin dengesini tek merkezde toplayabilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'rehber-yillik-mesai', 'rehber-haftalik-izin', 'sss'],
+  },
+  {
+    id: 'blog-devir-kidem-shift',
+    kicker: 'Operasyon & Ekip Yönetimi',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-devir-kidem-shift.jpg`,
+    featuredImageAlt: 'Vardiya devir teslim sırasında bilgileri bir sonraki ekibe aktaran çalışanlar',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-devir-kidem-shift-2.jpg`,
+    secondaryImageAlt: 'Gece vardiyasında devir defterini dolduran çalışan',
+    title: 'Vardiya Yönetiminde Devir Teslim, Kıdem Dengesi ve Doğru Shift Modeli Seçimi',
+    shortDesc:
+      'WhatsApp\'ta kaybolan vardiya değişimlerini bitirme, gece vardiyasında kıdem dengesi ve 8 saatlik 3\'lü shift ile 12/24 nöbet karşılaştırması.',
+    readTime: '5 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Bir vardiya listesi kâğıt üzerinde kusursuz görünebilir. Saatler toplanmıştır, izinler dağıtılmıştır, isimler alt alta dizilmiştir. Ancak pazartesi sabahı işe başlandığında asıl belirleyici olan tablonun estetiği değil, sahadaki üç kritik detaydır: **devir teslimin sorunsuz akması**, **deneyimli çalışanla yeni başlayanların doğru eşleşmesi** ve **işin doğasına uygun shift modelinin seçilmesi.**',
+    introExtra: [
+      'Pek çok işletmede kriz, personelin eksik olmasından değil; iletişimin dağınık olmasından ve kuralların yalnızca yöneticinin aklında durmasından çıkar.',
+    ],
+    sections: [
+      {
+        heading: '1. WhatsApp gruplarında kaybolan "yerime şu girdi" krizleri',
+        paragraphs: [
+          'Vardiya düzeni olan neredeyse her ekipte tanıdık bir senaryo vardır: Pazar gecesi gruptan bir mesaj düşer. *"Yarın sabahki vardiyamı Ayşe ile değiştik, bilginiz olsun."* Araya üç fotoğraf, iki espri, bir sevkiyat notu girer. Pazartesi sabahı vardiya amiri panodaki eski listeye bakar, Ayşe\'yi değil ilk yazılan kişiyi bekler.',
+          'Bu iletişim kopukluğunun sahadaki maliyeti büyüktür:',
+        ],
+        bullets: [
+          '**Güncelliğini yitirmiş listeler:** Bir ekibin yarısı duvardaki kâğıda, diğer yarısı üç gün önce paylaşılan ekran görüntüsüne bakar.',
+          '**Kayıtsız kalan fazla mesailer:** Sözlü veya sohbet üzerinden yapılan değişimler ay sonunda puantaj tablosuna işlenmediğinde "ben o gün fazladan gelmiştim" tartışması başlar.',
+          '**Yönetici yorgunluğu:** Ekip lideri, operasyonel işini bırakıp mesaj geçmişinde kimin kiminle yer değiştirdiğini aramak zorunda kalır.',
+        ],
+      },
+      {
+        heading: '',
+        paragraphs: [
+          '**Çözüm basittir:** Değişim talepleri serbest sohbet akışından çıkarılmalı, onaylanan her değişiklik **tek bir güncel çizelgeye** işlenmelidir. Herkes aynı ekrana baktığında hem kafa karışıklığı biter hem de geriye dönük saat hesabı temiz kalır.',
+        ],
+      },
+      {
+        heading: '2. Gece vardiyasında kıdem dengesi ve çakışma önleme',
+        paragraphs: [
+          'Yeni işe başlayan bir çalışanın adaptasyon süreci, vardiya planının en hassas noktalarından biridir. Özellikle dar kadrolu ekiplerde boşlukları kapatmak için yapılan "ilk gördüğün kişiyi yaz" refleksi, kısa sürede iş kazalarına, müşteri şikâyetlerine ve ekip içi gerilime yol açar.',
+          'Sağlıklı bir kıdem dengesi kurarken şu üç ilkeyi uygulamak sahayı ciddi anlamda rahatlatır:',
+        ],
+        ordered: true,
+        bullets: [
+          '**Gece ve hafta sonu kilidi:** Deneyim süresi belirli bir eşiğin altında olan personel, mümkün olduğunca tek başına gece vardiyasına veya en yoğun hafta sonu nöbetine yazılmamalıdır.',
+          '**Usta–çırak eşleşmesi:** Her kritik shiftte en az bir deneyimli çalışan bulunduğunda, hem acil durumlarda karar hızı korunur hem de yeni personelin öğrenme süresi kısalır.',
+          '**Sürekli zor görev adaleti:** "İşler aksamasın" diyerek tüm ağır saatleri en deneyimli 2–3 kişinin üzerine yıkmak bir süre sonra istifa riskini büyütür. Deneyim, ceza değil denge unsuru olarak kullanılmalıdır.',
+        ],
+      },
+      {
+        heading: '3. Hangi iş için hangi model? 8 saatlik 3\'lü shift, 12/24 ve part-time karşılaştırması',
+        paragraphs: [
+          'Her sektörün ve her ekibin ritmi farklıdır. Başka bir işletmede sorunsuz çalışan bir vardiya modeli, sizin sahanızda tükenmişlik yaratabilir. Karar verirken işin kesintisizliğini, ulaşım koşullarını ve personelin dinlenme ihtiyacını birlikte değerlendirmek gerekir.',
+        ],
+        table: {
+          headers: ['Vardiya Modeli', 'En Uygun Alanlar', 'Güçlü Yönü', 'Dikkat Edilmesi Gereken Risk'],
+          rows: [
+            ['**8 Saatlik 3\'lü Shift**', 'Fabrika, üretim hattı, çağrı merkezi, büyük mağazalar', 'Günlük yorgunluk daha düşüktür; odak süresi korunur', 'Sık vardiya değişimi devir teslim sayısını artırır'],
+            ['**12/24 veya 12/36 Nöbet**', 'Özel güvenlik, sağlık, tesis ve teknik bakım', 'Daha az gidiş-geliş; blok dinlenme günleri sağlar', 'Gece sonuna doğru dikkat kaybı ve yorgunluk riski yükselir'],
+            ['**Esnek / Part-Time Liste**', 'Fastfood, kafe, giyim/AVM perakende', 'Pik saatlere göre kadro büyütüp küçültmek kolaydır', 'Ders/ikinci iş çakışmaları yüzünden haftalık planlama yükü artar'],
+          ],
+        },
+      },
+      {
+        heading: '',
+        paragraphs: [
+          'Doğru model seçildikten sonra işin yarısı biter. Kalan yarısı ise bu modeli her hafta aynı adaletle, kimseye haksızlık yapmadan uygulayabilmektir.',
+        ],
+      },
+      {
+        heading: '4. Dağınık defterler yerine tek merkezli liste akışı',
+        paragraphs: [
+          'Vardiya yönetimi, yöneticinin her pazar akşamı saatlerce ekran başında kafa patlattığı bir eziyet olmak zorunda değil. Devir teslim kurallarını, kıdem dengesini ve izin sayılarını baştan netleştirdiğinizde ekip içi güven kendiliğinden güçlenir.',
+          '[**otomatikvardiya.com**](https://otomatikvardiya.com) ile haftalık zorunlu çalışma sürenizi, izin günü sayınızı ve ekip kurallarınızı tek seferde tanımlayarak dengeli bir vardiya listesi oluşturabilirsiniz. Hızlı taslak ekranından ekip yönetimine uzanan akış sayesinde hem güncel çizelgeyi tek merkezden paylaşabilir hem de fazla mesai dengesini kavgasız biçimde koruyabilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-degisim-sablon-sozluk', 'rehber-liste-hazirlama', 'sss'],
+  },
+  {
+    id: 'blog-degisim-sablon-sozluk',
+    kicker: 'Araçlar, Şablonlar & Rehber',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-degisim-sablon-sozluk.jpg`,
+    featuredImageAlt: 'Vardiya değişim talebini çizelge üzerinde planlayan ekip',
+    secondaryImage: `${BLOG_IMAGE_BASE}/blog-degisim-sablon-sozluk-2.jpg`,
+    secondaryImageAlt: 'Vardiya listesini telefon ve bilgisayardan paylaşan sorumlu',
+    title: 'Vardiya Değişim Şablonları, Shift Sözlüğü ve Hızlı Liste Rehberi (7 Altın Kural)',
+    shortDesc:
+      'Hazır vardiya değişim mesajı ve dilekçe şablonları, vardiya/shift/nöbet sözlüğü ve adil liste oluştururken dikkat edilecek 7 madde.',
+    readTime: '5 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiya düzeni sadece saatleri tabloya yazmakla bitmiyor. Günlük operasyonda yöneticilerin ve çalışanların en çok vakit kaybettiği üç yer var: **değişim talebini düzgün yazmak, aynı terimde anlaşmak ve yeni bir liste kurarken kritik kuralları unutmamak.** Bu rehberde kopyalayıp doğrudan kullanabileceğin şablonları, temel vardiya sözlüğünü ve hızlı liste çıkarırken atlanmaması gereken 7 maddeyi tek yerde topladık.',
+    sections: [
+      {
+        heading: '1. Hazır Vardiya Değişim Mesajı ve Dilekçe Şablonları',
+        paragraphs: [
+          'WhatsApp gruplarında *"Cuma ben gelemem, kim girer?"* tarzı ucu açık mesajlar kargaşa yaratır. Talebin tek seferde onaylanması için tarih, saat ve karşılıklı rıza bilgisi net olmalıdır.',
+        ],
+      },
+      {
+        heading: 'A) WhatsApp / Ekip İçi Kısa Değişim Talebi (Çalışan -> Ekip / Amire)',
+        level: 3,
+        paragraphs: [],
+        quote: [
+          '**Vardiya Değişim Talebi**',
+          '**Tarih / Gün:** [Örn: 18 Mayıs Cuma]',
+          '**Mevcut Vardiyam:** [Örn: 16.00 – 00.00 (Akşam Shift)]',
+          '**Yerine Geçen Arkadaşım:** [Ad Soyad]',
+          '**Karşılık / Telafi Planı:** [Örn: 20 Mayıs Pazar gündüz vardiyasını ben devralacağım]',
+          '**Durum:** İki taraf olarak mutabıkız, onayınıza sunarım.',
+        ],
+      },
+      {
+        heading: 'B) Resmi Vardiya Değişim Dilekçesi (İnsan Kaynakları / Birim Sorumlusuna)',
+        level: 3,
+        paragraphs: [],
+        quote: [
+          '**[Kurum / Birim / Mağaza Adı] Yönetimine,**',
+          '',
+          'Kurumunuzda **[Görev / Pozisyon]** olarak görev yapmaktayım. **[Tarih]** tarihli **[Saat Aralığı]** vardiyamın, kişisel mazeretim sebebiyle çalışma arkadaşım **[Ad Soyad]** ile karşılıklı olarak değiştirilmesi konusunda mutabık kalınmıştır.',
+          '',
+          'Söz konusu değişimin haftalık çalışma süresi ve dinlenme aralıklarını ihlal etmediğini bilgilerinize sunar, vardiya çizelgesinin bu doğrultuda güncellenmesini talep ederim.',
+          '',
+          '**Tarih:** [Tarih]',
+          '**Talep Eden:** [Ad Soyad / İmza]',
+          '**Devralan:** [Ad Soyad / İmza]',
+        ],
+      },
+      {
+        heading: '2. Vardiya, Shift ve Nöbet Sözlüğü',
+        paragraphs: [
+          'Yeni işe başlayan personelin veya farklı sektörlerden gelen yöneticilerin aynı dili konuşması için sık kullanılan terimler:',
+        ],
+        table: {
+          headers: ['Terim', 'Sahadaki Anlamı'],
+          rows: [
+            ['**Shift (Vardiya)**', 'Günün belirli saat dilimine bölünmüş çalışma bloğu (ör. 08.00–16.00, 16.00–00.00, 00.00–08.00).'],
+            ['**3\'lü Vardiya**', '24 saatin üç ayrı 8 saatlik ekiple kesintisiz döndüğü düzen.'],
+            ['**12/24 – 24/48**', 'Genellikle güvenlik, sağlık ve acil ekiplerde uygulanan uzun çalışma + blok dinlenme döngüleri.'],
+            ['**Rotasyon**', 'Personelin hep aynı saat diliminde veya aynı hafta sonunda kalmaması için vardiyaların belirli aralıklarla kaydırılması.'],
+            ['**Hafta Tatili / İzin**', 'Çalışanın haftalık zorunlu çalışma süresini tamamladıktan sonra kullandığı kesintisiz dinlenme günü.'],
+            ['**Slot / Nokta**', 'Aynı vardiya içinde doldurulması gereken belirli görev yeri (ör. triyaj, kasa, kapı, hat başı).'],
+            ['**Fazla Mesai Dengesi**', 'Ekip içinde kimsenin aşırı yük altına girmemesi için +8 / +16 saat gibi ek çalışmaların dönüşümlü eşitlenmesi.'],
+            ['**Devir Teslim**', 'Bir vardiyadan çıkan ekibin, kritik bilgileri ve açık işleri bir sonraki ekibe aktardığı kısa geçiş penceresi.'],
+          ],
+        },
+      },
+      {
+        heading: '3. Ücretsiz Vardiya Listesi Oluştururken Dikkat Edilecek 7 Madde',
+        paragraphs: [
+          'Excel\'de veya kâğıt üzerinde hızlıca çizelge çıkarırken şu yedi kontrolü baştan yaparsanız, ay ortasında listeyi baştan yazmak zorunda kalmazsınız:',
+        ],
+        ordered: true,
+        bullets: [
+          '**Haftalık hedef saati sabitleyin:** Ekibin 40, 45 veya 48 saatlik hangi çerçevede çalıştığını en baştan netleştirin.',
+          '**İzin günlerini rastgele dağıtmayın:** Boşluk doldurmak için verilen kopuk izinler yerine blok veya adil rotasyonlu izin kuralı uygulayın.',
+          '**Gece çıkışı dinlenmesini koruyun:** Gece vardiyasından çıkan personeli ertesi gün sabah veya öğlen vardiyasına yazarak hata riskini büyütmeyin.',
+          '**Kıdem dengesini gözetin:** Kritik saatlerde veya gece vardiyasında yalnızca yeni başlayan personeli yan yana bırakmayın.',
+          '**Hafta sonu yükünü takip edin:** Bir kişinin ayda üç hafta sonu çalışıp diğerinin tüm cumartesileri boş geçmesi ekip huzurunu en hızlı bozan hatadır.',
+          '**Değişimleri tek merkezde tutun:** WhatsApp\'ta onaylanan her değişikliği ana listeye anında işleyin; yoksa hangi listenin güncel olduğu karışır.',
+          '**Listeyi önceden paylaşın:** Çalışanların özel hayatını planlayabilmesi için çizelgeyi en az bir–iki hafta önceden erişilebilir hale getirin.',
+        ],
+      },
+      {
+        heading: 'Hızlı ve Kurallı Bir Liste Nasıl Çıkarılır?',
+        paragraphs: [
+          'Yukarıdaki şablonlar ve kontrol maddeleri iletişimi toparlar; ancak asıl zaman kaybı hâlâ saatleri elle dengelemektir. **[otomatikvardiya.com](https://otomatikvardiya.com)** üzerindeki hızlı liste akışıyla saniyeler içinde deneme çizelgenizi oluşturabilir, haftalık zorunlu çalışma sürenizi ve izin günü kuralınızı tanımlayarak herkes için şeffaf ve adil bir vardiya planını tek seferde paylaşabilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'rehber-liste-hazirlama', 'blog-devir-kidem-shift', 'sss'],
+  },
+  {
+    id: 'blog-liste-duzen-guncelleme',
+    kicker: 'Rehber & Liste Yönetimi',
+    title: 'Vardiya Listesi Oluşturma Rehberi: İç Link, Görsel Düzeni ve Güncel Liste Yönetimi',
+    shortDesc:
+      'Vardiya çizelgesini tek merkezde tutma, doğru görsel/tablo düzeniyle okunabilirliği artırma ve liste güncellemelerini sorunsuz yönetme rehberi.',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiya listesi hazırlamak işin yalnızca yarısıdır; asıl mesele o listenin **ekip tarafından tek bakışta anlaşılması, değişikliklerde bozulmaması ve ihtiyaç anında herkesin aynı güncel sürüme ulaşabilmesidir.** Özellikle sağlık, üretim, güvenlik, çağrı merkezi ve perakende gibi çoklu vardiyayla dönen yapılarda kötü kurgulanmış bir tablo veya dağınık paylaşımlar, en adil planı bile tartışmalı hale getirir.',
+    sections: [
+      {
+        heading: '1. İlgili Rehberleri Birbirine Bağlamak (Tek Merkezli Bilgi Akışı)',
+        paragraphs: [
+          'Çalışanların ve yöneticilerin vardiya ile ilgili sorduğu sorular tek bir tabloyla sınırlı değildir. Liste yayınlanırken üç temel bağlantıyı bir arada sunmak operasyonel yükü ciddi ölçüde azaltır:',
+        ],
+        bullets: [
+          '**Sektöre özel kurallar:** Ekibin çalışma düzenine göre kıdem dengesi, gece çıkışı dinlenme süresi ve kritik slot (kasa, triyaj, kapı, hat başı) kuralları.',
+          '**Saat ve izin mantığı:** Haftalık 40, 45 veya 48 saatlik çerçevede hafta tatili ve +8 / +16 fazla mesai dengeleme hesabı.',
+          '**Hazır şablonlar:** Vardiya değişim mesajı, dilekçe örneği ve temel vardiya terimleri sözlüğü.',
+        ],
+      },
+      {
+        heading: '',
+        paragraphs: [
+          'Bu üç başlığı tek bir akışta bağladığınızda, yeni işe başlayan bir personel bile *"Bu kısaltma ne anlama geliyor?"* veya *"İzin değişimini kime nasıl yazacağım?"* diye sormak zorunda kalmaz.',
+        ],
+      },
+      {
+        heading: '2. Tablo ve Görsel Kullanımında Okunabilirlik Standartları',
+        paragraphs: [
+          'Bir vardiya panosunda veya dijital çizelgede gözü yoran karmaşa, yanlış nöbete gelinmesinin en yaygın sebebidir.',
+        ],
+        table: {
+          headers: ['Unsur', 'Hatalı Kullanım', 'Doğru Kullanım'],
+          rows: [
+            ['**Renk ve etiket**', 'Her hücreye farklı parlak renk basıp açıklama koymamak', 'Sabah, akşam, gece ve izin için sade, sabit 3–4 etiket kullanmak'],
+            ['**Görsel açıklaması (Alt / Başlık)**', '*"tablo_son_2.jpg"* gibi anlamsız dosya adları', '*"Haftalık 3\'lü vardiya ve izin denge çizelgesi"* gibi net başlıklar'],
+            ['**Ekran / baskı uyumu**', 'Sadece geniş bilgisayarda okunan küçük puntolu Excel çıktıları', 'Telefonda ve panoda tek bakışta okunabilen sade bloklar'],
+          ],
+        },
+      },
+      {
+        heading: '',
+        paragraphs: [
+          'Aynı mantık blog veya iç eğitim sayfaları için de geçerlidir: her defasında sıfırdan yeni şablon çizmek yerine, vardiya panosu, devir teslim defteri ve çalışma masası gibi net sahne görsellerini konuya uygun açıklamalarla tekrar kullanmak hem tutarlılık sağlar hem de zaman kazandırır.',
+        ],
+      },
+      {
+        heading: '3. Güncelleme Notu ve "Tek Doğru Liste" Kuralı',
+        paragraphs: [
+          'WhatsApp gruplarında veya pano üstüne yapıştırılan post-it\'lerle yönetilen listelerde en büyük risk, kimin hangi sürüme baktığını bilmemesidir. Yayınladığınız her çizelgenin ve rehberin altına kısa bir **güncelleme notu** ekleyin:',
+        ],
+        bullets: [
+          '**Son güncelleme tarihi ve saati**',
+          '**Değişikliği yapan / onaylayan kişi**',
+          '**"Önceki ekran görüntülerini dikkate almayın"** uyarısı',
+        ],
+      },
+      {
+        heading: '',
+        paragraphs: [
+          'Kurallar, personel sayısı veya haftalık çalışma süresi değiştiğinde eski tabloyu elle yamamak yerine, güncel parametrelerle taslağı baştan üretmek çakışmaları ve fazla mesai hatalarını kökten engeller.',
+        ],
+      },
+      {
+        heading: 'Hızlı ve Kurallı Bir Liste Nasıl Yayınlanır?',
+        paragraphs: [
+          'Excel formülleriyle veya sohbet gruplarındaki mesajlarla uğraşmadan **[otomatikvardiya.com](https://otomatikvardiya.com)** üzerinden saniyeler içinde deneme listenizi oluşturabilirsiniz. Haftalık zorunlu çalışma sürenizi, izin günü kuralınızı ve ekip sayınızı girdiğinizde, herkesin tek bakışta okuyabileceği dengeli bir çizelgeyi doğrudan paylaşabilir ve değişiklik olduğunda tek merkezden güncelleyebilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'rehber', 'blog-haftalik-saat-mesai', 'sss'],
+  },
+  {
+    id: 'blog-fabrika',
+    kicker: 'Sanayi & Üretim',
+    title: 'Fabrika Vardiya Sistemi: Üçlü Shift, Hat Dengesi ve Liste Krizini Bitirme',
+    shortDesc:
+      'Fabrikada üçlü vardiya, hat dengesi, gece vardiyası rotasyonu ve fazla mesai takibini bozmadan adil bir üretim vardiya listesi nasıl kurulur?',
+    readTime: '5 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Fabrikada günün ne zaman başladığı çoğu zaman kapıdaki turnikeden değil, bant kenarındaki devir defterinden anlaşılır. Sabah 08.00\'de makineyi devralan operatör, akşam 16.00\'da yerini ikinci ekibe bırakır; gece 00.00 vardiyası girdiğinde ise asıl sınav başlar. Kâğıt üzerinde **üçlü vardiya** son derece temiz görünür: üç ekip, sekizer saat, haftalık 45 saatlik yasal çerçeve. Ancak sahaya inildiğinde bu kusursuz matematik ilk rapor veya arızada dağılır.',
+    introExtra: [
+      'Pazartesi sabahı iki operatör rapor aldığında bütün **vardiya listesi** bir anda eğilir. Paketlemedeki açığı kesim hattından kaydırdığında bu kez kesimde fire artar, usta başına düşen makine sayısı şişer. Ay sonunda Excel\'de tutulan eski **shift planı** dosyalarına bakınca kimin kaç pazar çalıştığı, kimin iki hafta üst üste **gece vardiyası** yazdığı birbirine girer. Üretim şefinin en sık duyduğu cümle de tam burada çıkar: "Benim listem niye hep böyle?"',
+    ],
+    sections: [
+      {
+        heading: 'Üretim hattında en sık yaşanan vardiya sancıları',
+        paragraphs: [],
+        bullets: [
+          '**Sürekli geceye kalan aynı isimler:** Rotasyon kuralı baştan netleşmediğinde bazı operatörler geceye alışkın olduğu gerekçesiyle sürekli 00.00–08.00 bandına yazılır. Bu durum bir süre sonra dikkat kaybı ve iş kazası riskini artırır.',
+          '**Devir teslimde kaybolan arıza notları:** Sabah ekibinin yaşadığı küçük bir basınç düşüşü ya da kalıp ayarı akşam ekibine net aktarılmazsa, gece ekibi aynı sorunu baştan yaşar ve üretim duruşu uzar.',
+          '**İzin ve rapor yamaları:** Haftalık izin günü sabitlenmemişse, bir personelin mazeret izni tüm haftanın **hat çizelgesi** yapısını bozar. WhatsApp gruplarında "yarın sabah sen gelebilir misin?" mesajları dolaşmaya başlar.',
+          '**Görünmeyen fazla mesai yükü:** Sipariş yetiştirme dönemlerinde ek mesai sürekli aynı 3–4 kişinin sırtına bindiğinde hem maliyet artar hem de deneyimli operatörlerde tükenmişlik başlar.',
+        ],
+      },
+      {
+        heading: 'Sağlam bir fabrika vardiya listesi nasıl kurulur?',
+        paragraphs: [
+          'İyi bir fabrika çizelgesi yalnızca saat doldurmaya odaklanmaz. Önce her hat ve makine grubu için gereken asgari kişi sayısı sabitlenir. Yeni başlayan bir personelin tek başına geceye kalmaması, deneyimli ustayla aynı shift\'te eşleşmesi kural haline getirilir. Ardından haftalık zorunlu çalışma süresi (40, 45 veya 48 saat) ve kişi bazlı izin günleri baştan tabloya işlenir.',
+        ],
+        table: {
+          headers: ['Kontrol Kalemi', 'Elle / Excel Yaklaşımı', 'Planlı Sistem Yaklaşımı'],
+          rows: [
+            ['Üçlü vardiya rotasyonu', 'Göz kararı veya eski kopya liste', 'Adil dağılmış, saat dengeli döngü'],
+            ['Hat içi kıdem dengesi', 'Son dakika kaydırmalar', 'Önceden tanımlı vardiya kadrosu'],
+            ['Fazla mesai takibi', 'Dağınık puantaj ve itiraz', 'Net Zorunlu / Çalışılan / Fazla Mesai özeti'],
+            ['Liste paylaşımı', 'Pano fotoğrafı ve WhatsApp karmaşası', 'Güncel ve herkesin görebildiği tek çizelge'],
+          ],
+        },
+      },
+      {
+        heading: 'otomatikvardiya.com fabrika şefine ne kazandırır?',
+        paragraphs: [
+          '`otomatikvardiya.com`, üretim hatlarında saatlerce Excel formülüyle uğraşma derdini ortadan kaldırır. Hızlı Liste ekranında ekip sayısını, zorunlu haftalık saati ve izin kuralını girip saniyeler içinde taslak bir **vardiya listesi** üretebilirsiniz. Çıktıda herkesin çalışma süresi ve fazla mesai dengesi yan yana göründüğü için ustabaşı da operatör de ay sonunda sürprizle karşılaşmaz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-devir-kidem-shift', 'rehber-liste-hazirlama', 'sss'],
+  },
+  {
+    id: 'blog-cagri-merkezi',
+    kicker: 'İletişim & Teknoloji',
+    title: 'Çağrı Merkezi Vardiya Düzeni: Pik Saatler, Shift Rotasyonu ve Adil Liste',
+    shortDesc:
+      'Çağrı merkezinde pik saatler, mola ve vardiya çakışması, hafta sonu adaleti ve shift rotasyonunu dengeleyen verimli bir liste nasıl kurulur?',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Çağrı merkezinde işin ritmini belirleyen şey duvar saati değil, kuyruktaki çağrı sayısıdır. Pazartesi sabahı hatlar açıldığında başka bir yoğunluk yaşanır, fatura kesim günlerinde öğleden sonra bambaşka bir trafik oluşur. Buna rağmen pek çok ekipte **çağrı merkezi vardiya** düzeni hâlâ "herkese düz bir liste çıkaralım, sonra aralarında değiş tokuş yaparlar" mantığıyla kuruluyor.',
+    introExtra: [
+      'Sonuç neredeyse her yerde aynıdır: öğlen 13.00\'te hatlar taşarken üç temsilci aynı anda molada, akşam 21.00\'de ise yarısı boş ekrana bakıyor. Daha da kötüsü, hafta sonu **shift rotasyonu** adil dağıtılmadığında ekip içi huzursuzluk ilk ayın sonunda performans raporlarına yansıyor.',
+    ],
+    sections: [
+      {
+        heading: 'Çağrı merkezlerinde planlamayı bozan durumlar',
+        paragraphs: [],
+        ordered: true,
+        bullets: [
+          '**Mola ve vardiya çakışması:** Öğle arası ile vardiya değişim saati üst üste bindiğinde ortalama bekleme süresi saniyeler içinde fırlar.',
+          '**Hafta sonu adaletsizliği:** "Geçen ay üç cumartesi çalıştım, bu ay yine ben mi?" cümlesi takım liderinin en sık duyduğu itiraz haline gelir.',
+          '**Beceri ve dil dengesizliği:** Yabancı dil bilen ya da teknik destek veren kıdemli temsilciler aynı izne denk geldiğinde karmaşık çağrılar kuyrukta bekler.',
+          '**Sürekli son dakika değişimi:** Onaylanmış **haftalık çizelge** yerine sohbet odasında yapılan gayriresmi değişimler, puantajda eksik saat sorununa yol açar.',
+        ],
+      },
+      {
+        heading: 'Daha verimli bir shift ve nöbet listesi nasıl oluşturulur?',
+        paragraphs: [
+          'Verimli bir çizelgede önce günün yoğun (pik) saatleri belirlenir. Sabah, öğle, akşam ve varsa gece destek saatleri için gereken minimum temsilci sayısı sabitlenir. Ardından her çalışanın haftalık zorunlu saati ve izin günü adil bir rotasyona bağlanır. Bu sayede hem müşteri memnuniyeti korunur hem de çalışanlar kendi hafta sonu planını önceden görebilir.',
+        ],
+        table: {
+          headers: ['Zaman Dilimi', 'Riskli Planlama', 'Dengeli Planlama'],
+          rows: [
+            ['Pik saatler (10.00–14.00)', 'Toplu mola ve eksik kadro', 'Kademeli mola ve tam vardiya desteği'],
+            ['Akşam / Gece hattı', 'Sürekli aynı temsilciler', 'Dönüşümlü **shift rotasyonu**'],
+            ['İzin ve değişim', 'Sözlü anlaşma', 'Tek ekranda kayıtlı **haftalık çizelge**'],
+          ],
+        },
+      },
+      {
+        heading: 'otomatikvardiya.com ile ekip liderine rahat nefes',
+        paragraphs: [
+          'Takım liderlerinin vakti Excel hücrelerini renklendirmeye değil, kalite takibi ve koçluğa gitmelidir. `otomatikvardiya.com` üzerinde zorunlu çalışma süresini ve izin günlerini belirleyip dengeli bir **vardiya listesi** üretebilir, fazla mesaiyi tek kişinin üzerinde biriktirmeden şeffaf biçimde ekibe paylaşabilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-haftalik-saat-mesai', 'topic-vardiya', 'sss'],
+  },
+  {
+    id: 'blog-fastfood',
+    kicker: 'Hizmet & Perakende',
+    title: 'Fastfood Sektöründe Vardiya Sistemi: Kapanış Shift\'i, Part-Time Liste ve Devir',
+    shortDesc:
+      'Fastfood şubelerinde part-time shift, split shift yorgunluğu ve kapanış/açılış devrini dengeleyen esnek bir vardiya çizelgesi nasıl kurulur?',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Fastfood şubesinde vardiya yazmak, yapbozun parçalarını yağmur altında birleştirmeye benzer. Kadronun bir kısmı tam zamanlı çalışır, diğer kısmı ise üniversite ders programına veya ikinci işe göre esnek **part-time shift** talep eder. Cuma akşamı paket servis siparişleri patladığında mutfakta tek bir kişi eksikse kasa da kilitlenir, kurye çıkışı da aksar.',
+    introExtra: [
+      'En büyük kırılma genellikle **kapanış listesi** tarafında yaşanır. Temizlik, makine bakımı ve kasa sayımını bilen iki deneyimli çalışan aynı geceye denk gelmezse kapanış iki saat uzar; ertesi sabah açılış ekibi "tezgâh böyle bırakılır mı?" diyerek güne gergin başlar. Duvara asılan haftalık kâğıt liste ise çarşamba günü tükenmez kalemle çizilmiş bir karalamaya döner.',
+    ],
+    sections: [
+      {
+        heading: 'Şube müdürlerinin en çok zorlandığı noktalar',
+        paragraphs: [],
+        bullets: [
+          '**Sürekli değişen okul programları:** Sınav haftaları ve ders ekleme/bırakma dönemlerinde her hafta baştan **vardiya çizelgesi** yazmak gerekir.',
+          '**Split shift yorgunluğu:** Öğle ve akşam pik saatleri için bölünmüş vardiyalar dengesiz kullanıldığında çalışanın gününün tamamı yolda geçer ve personel devri hızlanır.',
+          '**Eksik kapanış ve açılış devri:** Açılış ekibi hazırlığı yarım bulduğunda öğle servisi doğrudan gecikmeli başlar.',
+          '**Ay sonunda karışan saatler:** Kimin kaç saat tam zamanlı, kaç saat ek mesai çalıştığını kâğıttan toplamak hata riskini büyütür.',
+        ],
+      },
+      {
+        heading: 'Esnek kadroda düzen kurmanın pratik yolu',
+        paragraphs: [
+          'Önce haftanın yoğun günleri (cuma, cumartesi, pazar) ile sakin günleri ayrılır. Ardından her shift için "mutfakta en az şu kadar, kasada en az şu kadar" kuralı konur. Kişi bazlı izin günleri ve çalışma saatleri netleştiğinde **vardiya listesi** her hafta kavgasız biçimde çıkar ve sürpriz boşluklar azalır.',
+        ],
+      },
+      {
+        heading: 'otomatikvardiya.com şube yönetimini nasıl sadeleştirir?',
+        paragraphs: [
+          '`otomatikvardiya.com`, hızlı sirkülasyonlu şube ekiplerinde haftalık planlama süresini dakikalara indirir. Hızlı Liste aracını kullanarak ekip üyelerini ve çalışma kurallarını girip okunaklı bir çizelge alabilirsiniz. Saat ve fazla mesai dengesi net göründüğü için hem müdürün işi kolaylaşır hem de çalışanlar kendi programını önceden bilir.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-magaza', 'rehber-liste-hazirlama', 'sss'],
+  },
+  {
+    id: 'blog-magaza',
+    kicker: 'Hizmet & Perakende',
+    title: 'Giyim ve Mağazacılıkta Vardiya Planı: Hafta Sonu Shift\'i, Kasa Dengesi ve Liste',
+    shortDesc:
+      'AVM ve giyim mağazalarında hafta sonu shift\'i, kasa dengesi, depo/mal kabul günleri ve izin sırasını dengeleyen bir mağaza vardiya planı.',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'AVM içindeki bir giyim mağazasında vardiya düzeni, vitrinin arkasındaki görünmez iskelettir. Hafta içi öğleden sonra sakin geçen saatler, cumartesi öğleden sonra indirim kampanyasıyla bir anda tersine döner. Kabin sırası uzar, depo yenilemesi aksar, kasa kuyruğu mağazanın ortasına kadar gelir.',
+    introExtra: [
+      'Mağaza müdürlerinin en çok zorlandığı yer, **hafta sonu nöbeti** dengesi ve kampanya/stok günlerindeki izin sırasıdır. Kâğıt üzerinde hazırlanan aylık **personel listesi** çoğu zaman raporlara veya ani değişimlere göre güncellenmez. Bir kişi izinli sanılırken mesaj grubunda "benim yerime Ayşe girecek" yazısı dolaşır ve gün sonunda kimin kaç saat çalıştığı karışır.',
+    ],
+    sections: [
+      {
+        heading: 'Mağazacılıkta sık karşılaşılan vardiya hataları',
+        paragraphs: [],
+        bullets: [
+          '**Kasa ve satış katı kopukluğu:** Aynı anda iki deneyimli kasiyerin izne çıkması hafta sonu yoğunluğunda kuyruk yaratır.',
+          '**Adaletsiz hafta sonu dağılımı:** Sürekli aynı çalışanların cumartesi-pazar mağazada kalması motivasyonu ve satış enerjisini düşürür.',
+          '**Depo ve ürün yerleşim günlerinin unutulması:** Mal kabul gününde vardiya sayısı artırılmadığında raflar boş kalır.',
+          '**Geç açıklanan çizelge:** Çalışanların kendi programını bir gün önceden öğrenmesi özel hayat dengesini bozar ve istifaları tetikler.',
+        ],
+      },
+      {
+        heading: 'İyi bir AVM shift sistemi nasıl olmalı?',
+        paragraphs: [
+          'Başarılı bir **mağaza vardiya planı**, açılış-kapanış saatleri kadar ara vardiyaları da dengeler. Çalışanların haftalık izin günleri (örneğin hafta içi 1 veya 2 gün) net biçimde sabitlenir ve mümkünse en az iki hafta önceden duyurulur. Böylece hem satış katındaki enerji korunur hem de devamsızlık azalır.',
+        ],
+        table: {
+          headers: ['Mağaza Alanı', 'Riskli Uygulama', 'Önerilen Planlama'],
+          rows: [
+            ['Kasa noktası', 'Yedeksiz izin onayı', 'Her shift\'te deneyimli kasiyer eşleşmesi'],
+            ['Kabin ve kat', 'Pik saatte eksik personel', 'Hafta sonu güçlendirilmiş ara vardiya'],
+            ['Depo / Mal kabul', 'Standart kadroyla devam', 'Teslimat gününe özel ek planlama'],
+          ],
+        },
+      },
+      {
+        heading: 'otomatikvardiya.com mağaza müdürüne ne sağlar?',
+        paragraphs: [
+          '`otomatikvardiya.com`, şube müdürlerini tek tek telefon açıp "yarın gelebilir misin?" demekten kurtarır. Zorunlu haftalık saatleri ve izin günlerini girerek dengeli bir **çizelge** oluşturabilir, çalışanların saat toplamlarını tek bakışta takip edip güncel listeyi ekiple paylaşabilirsiniz.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-fastfood', 'rehber-haftalik-izin', 'sss'],
+  },
+  {
+    id: 'blog-ozel-guvenlik',
+    kicker: 'Güvenlik & Acil',
+    title: 'Özel Güvenlik Vardiya Sistemi: 12/24 ve 8 Saatlik Shift, Nokta Listesi ve Fazla Mesai',
+    shortDesc:
+      'Özel güvenlikte 12/24 ve 8 saatlik shift, nokta listesi, dinlenme süresi ve fazla mesai dengesini koruyan şeffaf bir nöbet çizelgesi.',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Özel güvenlikte vardiya düzeni esneklik kaldırmaz; kapı hiçbir koşulda boş kalmaz. İster site ister kampüs ister lojistik sahası olsun, nokta sayısı ve devir saati sabittir. Buna rağmen **nöbet listesi** hazırlanırken en sık yapılan hata, "nasıl olsa nöbet tutuyorlar" diyerek dinlenme aralıklarını ve **fazla mesai dengesi** hesabını görmezden gelmektir.',
+    introExtra: [
+      'Özellikle **12/24 shift** veya üçlü vardiya yapısında bir personelin üst üste geceye yazılması ciddi dikkat dağınıklığı yaratır. Ani rapor veya görevlendirme geldiğinde vardiya amiri telefon rehberini altüst eder; ay sonunda kimin kaç saat fazla mesai yaptığı defter sayfaları arasında kaybolur.',
+    ],
+    sections: [
+      {
+        heading: 'Saha güvenliğinde planlamayı zorlaştıran etkenler',
+        paragraphs: [],
+        ordered: true,
+        bullets: [
+          '**Tek kişilik noktalarda yedek eksikliği:** Nöbetçinin geç kalması veya rahatsızlanması durumunda devreye girecek yedek kişi baştan belli değildir.',
+          '**Dinlenme süresi ihlalleri:** Gece çıkışlı bir personelin ertesi gün tekrar gündüze yazılması sahadaki uyanıklığı ve güvenliği düşürür.',
+          '**Nokta bazlı dengesizlik:** Bazı çalışanlar sürekli sakin iç noktaya yazılırken bazılarının hep yoğun ana kapıya verilmesi ekip içinde gerilim doğurur.',
+          '**Kayıtsız kalan ek nöbetler:** Başka bir arkadaşın yerine tutulan nöbetler tabloya işlenmezse ay sonunda maaş ve mesai hesapları tutmaz.',
+        ],
+      },
+      {
+        heading: 'Güvenilir bir nokta çizelgesi nasıl oluşturulur?',
+        paragraphs: [
+          'İlk adım, her güvenlik noktasının gerektirdiği asgari kişi sayısını ve devir saatini sabitlemektir. Ardından haftalık/aylık zorunlu çalışma süresi ve izin günleri kurallara bağlanır. Değişim gerektiğinde tüm tabloyu baştan yazmak yerine kimin hangi gün müsait olduğunu ve aylık toplam saatini görebilmek vardiya amirine büyük hız kazandırır.',
+        ],
+      },
+      {
+        heading: 'otomatikvardiya.com ile şeffaf ve adil güvenlik vardiyası',
+        paragraphs: [
+          '`otomatikvardiya.com`, defter ve dağınık Excel dosyalarıyla uğraşmak istemeyen güvenlik ekipleri için pratik bir çözüm sunar. Hızlı Liste üzerinden ekip sayısını, zorunlu saati ve izin kurallarını girip dengeli bir **özel güvenlik vardiya** listesi çıkarabilirsiniz. Çalışılan ve fazla mesai sütunları net göründüğü için sahada güven duygusu ve adalet korunur.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-polis', 'blog-itfaiye', 'sss'],
   },
 ];
 
