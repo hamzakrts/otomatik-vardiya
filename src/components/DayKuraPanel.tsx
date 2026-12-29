@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Dices, RotateCcw, Undo2 } from 'lucide-react';
 
 export interface KuraCandidate {
@@ -31,6 +31,8 @@ interface DayKuraPanelProps {
   /** First weekday padding (0=Mon) for a Mon–Sun calendar layout; omit for a plain day strip. */
   firstWeekday?: number;
   defaultOpen?: boolean;
+  /** Outside request (e.g. clicking a day header in the grid): open, select that day, scroll in. */
+  request?: { day: string; nonce: number } | null;
 }
 
 const WHEEL_COLORS = ['#0f766e', '#0d9488', '#14b8a6', '#334155', '#475569', '#0891b2', '#0e7490', '#1e293b'];
@@ -55,8 +57,10 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
   canUndo,
   firstWeekday,
   defaultOpen = false,
+  request = null,
 }) => {
   const [open, setOpen] = useState(defaultOpen);
+  const sectionRef = useRef<HTMLElement>(null);
   const [dayKey, setDayKey] = useState<string>('');
   const [shiftId, setShiftId] = useState<string>(shifts[0]?.id ?? '');
   const [count, setCount] = useState(1);
@@ -87,6 +91,16 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
     reset();
   };
 
+  // A day header clicked in the grid opens the panel on that day and scrolls it into view.
+  useEffect(() => {
+    if (!request) return;
+    setOpen(true);
+    pickDay(request.day);
+    const t = setTimeout(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.nonce]);
+
   const spinOnce = () => {
     if (spinning || remaining.length === 0 || winners.length >= Math.min(count, pool.length)) return;
     setSpinning(true);
@@ -115,7 +129,7 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
   const seg = 360 / Math.max(1, wheelItems.length);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl no-print">
+    <section ref={sectionRef} className="bg-white border border-slate-200 rounded-xl no-print scroll-mt-20">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

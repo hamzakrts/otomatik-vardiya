@@ -225,6 +225,8 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState<{ name: string; date: string } | null>(null);
   const [noteText, setNoteText] = useState('');
+  // Çizelgede gün başlığına tıklanınca kura panelini o güne açmak için istek.
+  const [kuraReq, setKuraReq] = useState<{ day: string; nonce: number } | null>(null);
   const namesRef = useRef<HTMLTextAreaElement>(null);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
@@ -1256,6 +1258,7 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
             }
             undoLast={() => {}}
             canUndo={false}
+            request={kuraReq}
           />
         </div>
       )}
@@ -1377,8 +1380,16 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
                         day.weekendLike ? 'bg-rose-50 text-rose-900' : 'bg-slate-50 text-slate-600'
                       }`}
                     >
-                      <div className="font-mono">{formatQuickDate(day.dateStr)}</div>
-                      <div className="text-[10px] opacity-70">{weekdayShort(day.dateStr)}</div>
+                      <button
+                        type="button"
+                        disabled={!result}
+                        onClick={() => setKuraReq({ day: day.dateStr, nonce: Date.now() })}
+                        title={result ? 'Bu güne kura çek' : undefined}
+                        className={`w-full ${result ? 'cursor-pointer hover:text-teal-700' : 'cursor-default'}`}
+                      >
+                        <div className="font-mono">{formatQuickDate(day.dateStr)}</div>
+                        <div className="text-[10px] opacity-70">{weekdayShort(day.dateStr)}</div>
+                      </button>
                     </th>
                   ))}
                   {result && <HoursSummaryHead sticky className="sticky top-0 z-30" />}
