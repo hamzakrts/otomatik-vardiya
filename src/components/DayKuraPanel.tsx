@@ -70,8 +70,11 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
   const [applied, setApplied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Kuraya kimlerin katılacağı: tıklanarak seçilir (varsayılan: o gün uygun olan herkes).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const candidates = useMemo(() => (dayKey ? candidatesForDay(dayKey) : []), [dayKey, candidatesForDay]);
-  const pool = useMemo(() => candidates.filter((c) => !c.disabled), [candidates]);
+  const selectable = useMemo(() => candidates.filter((c) => !c.disabled), [candidates]);
+  const pool = useMemo(() => selectable.filter((c) => selected.has(c.id)), [selectable, selected]);
   const nameOf = useMemo(() => new Map(candidates.map((c) => [c.id, c.name])), [candidates]);
   const remaining = useMemo(() => pool.filter((c) => !winners.includes(c.id)), [pool, winners]);
   const maxCount = Math.min(pool.length, 20);
@@ -89,6 +92,31 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
   const pickDay = (k: string) => {
     setDayKey(k);
     reset();
+  };
+
+  // Yeni gün seçilince katılımcıları varsayılan olarak "uygun olan herkes" yap.
+  useEffect(() => {
+    if (!dayKey) return;
+    setSelected(new Set(candidatesForDay(dayKey).filter((c) => !c.disabled).map((c) => c.id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayKey]);
+
+  const toggleCandidate = (id: string) => {
+    reset();
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const selectAll = () => {
+    reset();
+    setSelected(new Set(selectable.map((c) => c.id)));
+  };
+  const clearAll = () => {
+    reset();
+    setSelected(new Set());
   };
 
   // A day header clicked in the grid opens the panel on that day and scrolls it into view.
@@ -229,7 +257,52 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
                     className="w-20 px-2 py-1.5 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
                   />
                 </label>
-                <span className="text-[11px] text-slate-500">{pool.length} uygun kişi</span>
+                <span className="text-[11px] text-slate-500">{pool.length} kişi seçili</span>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-medium text-slate-700">Katılacaklar ({pool.length}/{selectable.length})</span>
+                  <span className="flex gap-2 text-[11px]">
+                    <button type="button" className="text-teal-700 hover:underline" onClick={selectAll}>
+                      Tümünü Seç
+                    </button>
+                    <button type="button" className="text-slate-500 hover:underline" onClick={clearAll}>
+                      Temizle
+                    </button>
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {candidates.map((c) => {
+                    const on = !c.disabled && selected.has(c.id);
+                    if (c.disabled) {
+                      return (
+                        <span
+                          key={c.id}
+                          title={c.note}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-full border border-slate-200 bg-slate-50 text-slate-400 line-through cursor-not-allowed"
+                        >
+                          {c.name}
+                        </span>
+                      );
+                    }
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => toggleCandidate(c.id)}
+                        aria-pressed={on}
+                        title={c.note}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full border transition-colors ${
+                          on ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-700 border-slate-200 hover:border-teal-400'
+                        }`}
+                      >
+                        {c.name}
+                        {c.note && <span className={`text-[10px] ${on ? 'text-teal-100' : 'text-slate-400'}`}>· {c.note}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-4 items-center">

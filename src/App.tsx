@@ -1008,24 +1008,66 @@ export default function App() {
 
   // Gün bazlı kura: winners → o günün vardiyasına yaz; son uygulamayı geri alabilmek için anlık görüntü.
   const [kuraUndo, setKuraUndo] = useState<{ memberId: string; day: number; cell: ScheduleCell | null }[] | null>(null);
+  // Kura, çizelgede satırı olmayan yöneticiyi kazandırırsa onu üye olarak ekler; geri alınca kaldırmak için.
+  const [kuraUndoMember, setKuraUndoMember] = useState<string | null>(null);
   // Çizelgede gün başlığına tıklanınca kura panelini o güne açmak için istek.
   const [teamKuraReq, setTeamKuraReq] = useState<{ day: string; nonce: number } | null>(null);
   const handleKuraApply = (dayKey: string, shiftId: string, winnerIds: string[]) => {
-    if (!currentTeam) return;
+    if (!currentTeam || !currentUser) return;
     const day = Number(dayKey);
-    const snapshot = winnerIds.map((id) => {
+    // "__manager__" sözde kimliği: yönetici üye değilse onu çizelgeye alabilmek için bir üye yarat.
+    const existingMgr = currentTeam.members.find((m) => m.linkedUserId === currentUser.id);
+    let newMember: TeamMember | undefined;
+    const resolved = winnerIds.map((id) => {
+      if (id !== '__manager__') return id;
+      if (existingMgr) return existingMgr.id;
+      if (!newMember) {
+        newMember = {
+          id: `mb-mgr-${Date.now()}`,
+          name: currentUser.name,
+          active: true,
+          exemptFromNight: false,
+          linkedUserId: currentUser.id,
+          joinedViaCode: false,
+          approvalStatus: 'approved',
+        };
+      }
+      return newMember.id;
+    });
+    const snapshot = resolved.map((id) => {
       const prev = activeSchedule.cells[id]?.[day];
       return { memberId: id, day, cell: prev && prev.code ? { ...prev } : null };
     });
     setKuraUndo(snapshot);
-    handleSetCells(winnerIds.map((id) => ({ memberId: id, day, cell: { code: shiftId, locked: true, source: 'manual' } })));
+    setKuraUndoMember(newMember?.id ?? null);
+    updateTeam(currentTeam.id, (t) => {
+      const members = newMember ? [...t.members, newMember] : t.members;
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      const merged = applyApprovedRequestsToCells(members, calendarDays, t.requests, t.rules, currentMonth.cells);
+      for (const id of resolved) {
+        if (!merged[id]) merged[id] = {};
+        merged[id][day] = { code: shiftId, locked: true, source: 'manual' };
+      }
+      return { ...t, members, schedules: { ...t.schedules, [monthKey]: { ...currentMonth, cells: merged } } };
+    });
     const dayLabel = `${day} ${monthLabel}`;
-    showToast(`Kura: ${winnerIds.length} kişi ${dayLabel} gününe atandı.`, 'success');
+    if (newMember) showToast(`${currentUser.name} ekip listesine eklenip ${dayLabel} gününe atandı.`, 'success');
+    else showToast(`Kura: ${resolved.length} kişi ${dayLabel} gününe atandı.`, 'success');
   };
   const handleKuraUndo = () => {
-    if (!kuraUndo) return;
-    handleSetCells(kuraUndo);
+    if (!currentTeam || !kuraUndo) return;
+    updateTeam(currentTeam.id, (t) => {
+      const currentMonth = t.schedules[monthKey] ?? { cells: {}, overrides: {} };
+      const merged = applyApprovedRequestsToCells(t.members, calendarDays, t.requests, t.rules, currentMonth.cells);
+      for (const u of kuraUndo) {
+        if (!merged[u.memberId]) merged[u.memberId] = {};
+        merged[u.memberId][u.day] = u.cell ? { ...u.cell } : { code: '', locked: false };
+      }
+      const members = kuraUndoMember ? t.members.filter((m) => m.id !== kuraUndoMember) : t.members;
+      return { ...t, members, schedules: { ...t.schedules, [monthKey]: { ...currentMonth, cells: merged } } };
+    });
     setKuraUndo(null);
+    setKuraUndoMember(null);
     showToast('Son kura geri alındı.', 'info');
   };
 
@@ -2054,7 +2096,7 @@ export default function App() {
                     const s = currentTeam.rules.shifts.find((x) => x.id === id);
                     return s ? s.name || s.code : id ?? '';
                   };
-                  return currentTeam.members
+                  const list = currentTeam.members
                     .filter((m) => m.active && m.approvalStatus !== 'pending')
                     .map<KuraCandidate>((m) => {
                       const cell = activeSchedule.cells[m.id]?.[day];
@@ -2066,6 +2108,14 @@ export default function App() {
                       if (m.partTime) notes.push('part-time');
                       return { id: m.id, name: m.name, note: notes.join(' · ') || undefined, disabled: onLeave };
                     });
+                  // Yönetici bir üye değilse de kuraya katılabilsin (kazanırsa ekip listesine eklenir).
+                  const mgrIsMember = currentTeam.members.some(
+                    (m) => m.linkedUserId === currentUser?.id && m.active && m.approvalStatus !== 'pending'
+                  );
+                  if (currentUser?.role === 'manager' && !mgrIsMember) {
+                    list.unshift({ id: '__manager__', name: currentUser.name, note: 'yönetici' });
+                  }
+                  return list;
                 }}
                 applyWinners={handleKuraApply}
                 undoLast={handleKuraUndo}
