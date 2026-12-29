@@ -31,7 +31,8 @@ export type PublicPageId =
   | 'blog-cagri-merkezi'
   | 'blog-fastfood'
   | 'blog-magaza'
-  | 'blog-ozel-guvenlik';
+  | 'blog-ozel-guvenlik'
+  | 'blog-kura-carki';
 
 /** Real URL path of every public page (also used by sitemap.xml). */
 export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
@@ -68,6 +69,7 @@ export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
   'blog-fastfood': '/blog/fastfood-vardiya-sistemi-kapanis-shift-ve-liste',
   'blog-magaza': '/blog/giyim-magazacilik-vardiya-plani-hafta-sonu-shift-ve-liste',
   'blog-ozel-guvenlik': '/blog/ozel-guvenlik-vardiya-sistemi-12-24-shift-ve-liste',
+  'blog-kura-carki': '/blog/ayni-gune-bosluk-talebi-kura-carki',
 };
 
 /** One name per page, used by the menu, footer, breadcrumb and browser title. */
@@ -105,6 +107,7 @@ export const PUBLIC_PAGE_LABEL: Record<PublicPageId, string> = {
   'blog-fastfood': 'Fastfood Vardiya Sistemi',
   'blog-magaza': 'Giyim ve Mağazacılıkta Vardiya Planı',
   'blog-ozel-guvenlik': 'Özel Güvenlik Vardiya Sistemi',
+  'blog-kura-carki': 'Kura Çarkı ile Adil Boşluk Dağıtımı',
 };
 
 /** Middle breadcrumb step for grouped pages. */
@@ -135,6 +138,7 @@ export const PUBLIC_PAGE_SECTION: Partial<Record<PublicPageId, string>> = {
   'blog-fastfood': 'Blog',
   'blog-magaza': 'Blog',
   'blog-ozel-guvenlik': 'Blog',
+  'blog-kura-carki': 'Blog',
 };
 
 export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description: string }> = {
@@ -239,6 +243,10 @@ export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description
   'blog-ozel-guvenlik': {
     title: 'Özel Güvenlik Vardiya Sistemi: 12/24 Shift · Otomatik Vardiya',
     description: 'Özel güvenlikte 12/24 ve 8 saatlik shift, nokta listesi, dinlenme süresi ve fazla mesai dengesini koruyan şeffaf bir nöbet çizelgesi nasıl kurulur?',
+  },
+  'blog-kura-carki': {
+    title: 'Aynı Güne Boşluk Talebi: Kura Çarkı ile Adil Çözüm · Otomatik Vardiya',
+    description: 'Aynı gün birden fazla çalışan boşluk/izin istediğinde tartışmadan nasıl karar verilir? Hızlı liste ve ekip yönetici ekranındaki kura çarkı rehberi. otomatikvardiya.com.',
   },
 };
 
@@ -1481,6 +1489,62 @@ export const BLOG_POSTS: TopicArticle[] = [
       },
     ],
     internalLinks: ['hizli-liste', 'blog-polis', 'blog-itfaiye', 'sss'],
+  },
+  {
+    id: 'blog-kura-carki',
+    kicker: 'Kura & Adil Dağıtım',
+    featuredImage: `${BLOG_IMAGE_BASE}/blog-kura-carki.jpg`,
+    featuredImageAlt:
+      'otomatikvardiya.com kura çarkı ekranı — katılacaklar aday listesi ve dönen çark',
+    title:
+      'Aynı Güne Birden Fazla Kişi Boşluk İstediğinde Ne Yapmalı? Kura Çarkı ile Adil Çözüm',
+    shortDesc:
+      'Aynı gün birden fazla çalışan boşluk istediğinde tartışma çıkmadan nasıl karar verilir? Göz önünde dönen kura çarkıyla adil ve tek tıkla çizelgeye işlenen çözüm.',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiya ve nöbet listesi hazırlarken yöneticilerin en çok zorlandığı anlardan biri çakışan taleplerdir. Örneğin bir günde 3 kişi aynı anda boşluk ister ama o gün kadro gereği yalnızca 1 ya da 2 kişiye boşluk verilebilir. *"Geçen ay ona verdin, bu sefer benim sıram"* ya da *"Neden beni seçmedin?"* gibi gerilimleri bitirmenin en temiz yolu, kararı kişisellikten çıkarıp göz önünde **kura çarkıyla** vermektir.',
+    sections: [
+      {
+        heading: '1. Sorun: Çakışan Boşluk Talepleri',
+        level: 2,
+        paragraphs: [],
+        bullets: [
+          'Aynı güne birden fazla kişinin izin veya boşluk yazması, liste yapan kişiyi istemeden de olsa hakem konumuna sokar.',
+          'Sözlü veya mesaj grubundan yapılan seçimler şeffaf olmadığı için ekip içinde haksızlık hissi yaratabilir.',
+          'Karar verildikten sonra bunu tekrar çizelgeye tek tek işlemek zaman kaybıdır ve hata riski taşır.',
+        ],
+      },
+      {
+        heading: '2. Çözüm: Gün Üzerinden Kura Çarkı',
+        level: 2,
+        paragraphs: [
+          '**otomatikvardiya.com** içindeki kura çarkı tam olarak bu anlar için çalışır:',
+        ],
+        ordered: true,
+        bullets: [
+          '**Güne tıkla:** Çizelgede çakışma yaşanan güne tıklanır ve çark sistemine geçilir.',
+          '**Adayları ve sayıyı belirle:** O gün boşluk talep eden kişiler çarka eklenir ve kaç kişinin seçileceği girilir (örneğin 3 kişiden 1 kişi).',
+          '**Çarkı çevir:** Sistem herkesin görebileceği şekilde adil bir çekiliş yapar.',
+          '**Tek tıkla çizelgeye ekle:** Çarktan çıkan kişiler, yönetici tarafından **tek tıkla** doğrudan vardiya çizelgesine işlenir.',
+        ],
+      },
+      {
+        heading: '3. Hem Ekip Sisteminde Hem Hızlı Listede',
+        level: 2,
+        paragraphs: [
+          'Bu özellik yalnızca üyelikli ekiplere özel değildir; **ekip sistemindeki yönetici ekranında** da, üyeliksiz kullanılan **hızlı liste** kısmında da aynı şekilde kullanılabilir. Böylece ister düzenli bir ekibi yönetiyor ol ister anlık tek seferlik bir liste yapıyor ol, çakışan boşluk taleplerini saniyeler içinde ve adil şartlarda çözebilirsin.',
+        ],
+      },
+      {
+        heading: 'Hemen Dene',
+        level: 2,
+        paragraphs: [
+          'Bir sonraki listenin çakışan günlerinde karar yükünü tek başına sırtlamak yerine **[otomatikvardiya.com](https://otomatikvardiya.com)** üzerinden güne tıklayıp çarkı çevirebilir, çıkan sonucu tek tıkla çizelgene ekleyebilirsin.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'rehber', 'blog-devir-kidem-shift', 'blog-degisim-sablon-sozluk', 'sss'],
   },
 ];
 

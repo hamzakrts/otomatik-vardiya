@@ -46,6 +46,7 @@ const BLOG_POST_PATHS = [
   '/blog/fastfood-vardiya-sistemi-kapanis-shift-ve-liste',
   '/blog/giyim-magazacilik-vardiya-plani-hafta-sonu-shift-ve-liste',
   '/blog/ozel-guvenlik-vardiya-sistemi-12-24-shift-ve-liste',
+  '/blog/ayni-gune-bosluk-talebi-kura-carki',
 ] as const;
 
 async function jsonLd(page: Page): Promise<any | null> {
