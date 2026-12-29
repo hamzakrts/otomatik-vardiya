@@ -35,6 +35,13 @@ interface DayKuraPanelProps {
   request?: { day: string; nonce: number } | null;
 }
 
+/** Elle yazılan "kaç kişi" değerini 1..maxN aralığına kıstırır (boş/geçersiz = 1). */
+function clampCount(raw: string, maxN: number): number {
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(n, Math.max(1, maxN));
+}
+
 const WHEEL_COLORS = ['#0f766e', '#0d9488', '#14b8a6', '#334155', '#475569', '#0891b2', '#0e7490', '#1e293b'];
 const SIZE = 240;
 const R = SIZE / 2;
@@ -63,7 +70,8 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
   const sectionRef = useRef<HTMLElement>(null);
   const [dayKey, setDayKey] = useState<string>('');
   const [shiftId, setShiftId] = useState<string>(shifts[0]?.id ?? '');
-  const [count, setCount] = useState(1);
+  // Elle yazmaya izin vermek için ham metin; sınır yalnız blur/çekiliş anında uygulanır.
+  const [countRaw, setCountRaw] = useState('1');
   const [winners, setWinners] = useState<string[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
@@ -130,7 +138,9 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
   }, [request?.nonce]);
 
   const spinOnce = () => {
-    if (spinning || remaining.length === 0 || winners.length >= Math.min(count, pool.length)) return;
+    if (spinning || remaining.length === 0 || winners.length >= target) return;
+    // Çekiliş anında ham değeri sınıra çek (kullanıcı blur etmemiş olabilir).
+    if (String(target) !== countRaw) setCountRaw(String(target));
     setSpinning(true);
     const winnerIdx = Math.floor(Math.random() * remaining.length);
     const seg = 360 / wheelItems.length;
@@ -145,7 +155,7 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
     }, 3600);
   };
 
-  const target = Math.min(count, pool.length);
+  const target = clampCount(countRaw, maxCount);
   const done = winners.length >= target;
 
   const onApply = () => {
@@ -249,11 +259,12 @@ export const DayKuraPanel: React.FC<DayKuraPanelProps> = ({
                     type="number"
                     min={1}
                     max={Math.max(1, maxCount)}
-                    value={count}
+                    value={countRaw}
                     onChange={(e) => {
-                      setCount(Math.max(1, Math.min(Math.max(1, maxCount), Math.round(Number(e.target.value) || 1))));
+                      setCountRaw(e.target.value);
                       reset();
                     }}
+                    onBlur={() => setCountRaw(String(clampCount(countRaw, maxCount)))}
                     className="w-20 px-2 py-1.5 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
                   />
                 </label>

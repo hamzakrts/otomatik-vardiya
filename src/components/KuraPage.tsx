@@ -24,6 +24,13 @@ function pointOnCircle(cx: number, cy: number, r: number, angleDeg: number) {
 }
 
 /** Virgül veya satır sonuyla ayrılan metni benzersiz, temiz adaylara böler. */
+/** Elle yazılan "kaç kişi" değerini 1..havuz aralığına kıstırır (boş/geçersiz = 1). */
+function clampCount(raw: string, poolSize: number): number {
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(n, Math.max(1, poolSize || 1));
+}
+
 function parseNames(raw: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -98,7 +105,8 @@ export const KuraPage: React.FC<KuraPageProps> = ({ team, user, onNavigateHome, 
   }, [hasTeam, teamCandidates, picked, manualNames, rawText]);
 
   // ---- Çekiliş durumu ----
-  const [count, setCount] = useState(1);
+  // Elle yazmaya izin vermek için ham metin; sınır (1..havuz) yalnız blur/çekiliş anında uygulanır.
+  const [countRaw, setCountRaw] = useState('1');
   const [winners, setWinners] = useState<string[]>([]);
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -115,11 +123,13 @@ export const KuraPage: React.FC<KuraPageProps> = ({ team, user, onNavigateHome, 
     setSpinning(false);
   }, [poolKey]);
 
-  const target = Math.max(1, Math.min(count, pool.length || 1));
+  const target = clampCount(countRaw, pool.length);
   const done = pool.length > 0 && winners.length >= target;
 
   const spin = () => {
     if (spinning || remaining.length === 0 || winners.length >= target) return;
+    // Çekiliş anında ham değeri sınıra çek (kullanıcı blur etmemiş olabilir).
+    if (String(target) !== countRaw) setCountRaw(String(target));
     const idx = Math.floor(Math.random() * remaining.length);
     const winner = remaining[idx];
     const seg = 360 / remaining.length;
@@ -154,7 +164,7 @@ export const KuraPage: React.FC<KuraPageProps> = ({ team, user, onNavigateHome, 
     setManualNames([]);
     setManualInput('');
     setRawText('');
-    setCount(1);
+    setCountRaw('1');
     setRotation(0);
   };
 
@@ -412,12 +422,9 @@ export const KuraPage: React.FC<KuraPageProps> = ({ team, user, onNavigateHome, 
                   type="number"
                   min={1}
                   max={Math.max(1, pool.length)}
-                  value={count}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isNaN(v)) return;
-                    setCount(Math.max(1, Math.min(v, Math.max(1, pool.length))));
-                  }}
+                  value={countRaw}
+                  onChange={(e) => setCountRaw(e.target.value)}
+                  onBlur={() => setCountRaw(String(clampCount(countRaw, pool.length)))}
                   className="w-20 px-3 py-2 text-sm text-center font-mono font-semibold border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
                 />
               </div>
