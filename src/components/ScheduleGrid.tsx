@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Dices,
   Lock,
   Search,
   SlidersHorizontal,
@@ -44,6 +45,8 @@ interface ScheduleGridProps {
     areaId?: string
   ) => void;
   onUpdateDayOverride: (day: number, override: DayOverride | null) => void;
+  /** "Bu güne kura çek": opens the Gün Bazlı Kura Çarkı panel for that day. */
+  onKuraDay?: (day: number) => void;
   /** Writes many cells at once (stamp, multi-select, row paste, undo); null clears the cell */
   onSetCells?: (updates: { memberId: string; day: number; cell: ScheduleCell | null }[]) => void;
   /** Undo snapshots of the whole schedule state (cells, report, warnings), kept by the app */
@@ -82,6 +85,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
   onDismissWarnings,
   onUpdateCell,
   onUpdateDayOverride,
+  onKuraDay,
   onSetCells,
   history,
   onRefreshSchedule,
@@ -1027,6 +1031,21 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                 />
               </label>
             </div>
+
+            {onKuraDay && (
+              <button
+                type="button"
+                onClick={() => {
+                  const d = dayEditor.day.day;
+                  setDayEditor(null);
+                  onKuraDay(d);
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg"
+              >
+                <Dices className="w-3.5 h-3.5" />
+                Bu güne kura çek
+              </button>
+            )}
 
             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
               {dayEditor.day.hasOverride ? (

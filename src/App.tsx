@@ -1008,6 +1008,8 @@ export default function App() {
 
   // Gün bazlı kura: winners → o günün vardiyasına yaz; son uygulamayı geri alabilmek için anlık görüntü.
   const [kuraUndo, setKuraUndo] = useState<{ memberId: string; day: number; cell: ScheduleCell | null }[] | null>(null);
+  // Çizelgede gün başlığına tıklanınca kura panelini o güne açmak için istek.
+  const [teamKuraReq, setTeamKuraReq] = useState<{ day: string; nonce: number } | null>(null);
   const handleKuraApply = (dayKey: string, shiftId: string, winnerIds: string[]) => {
     if (!currentTeam) return;
     const day = Number(dayKey);
@@ -2068,6 +2070,7 @@ export default function App() {
                 applyWinners={handleKuraApply}
                 undoLast={handleKuraUndo}
                 canUndo={kuraUndo !== null}
+                request={teamKuraReq}
               />
             </div>
           )}
@@ -2086,6 +2089,7 @@ export default function App() {
                 setWarningsByKey((prev) => ({ ...prev, [warningKey]: [] }))
               }
               onUpdateCell={handleUpdateCell}
+              onKuraDay={(day) => setTeamKuraReq({ day: String(day), nonce: Date.now() })}
               onSetCells={handleSetCells}
               history={scheduleHistory}
               onRefreshSchedule={rawMonthSchedule.generatedAt ? handleRefreshSchedule : undefined}
