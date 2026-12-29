@@ -24,6 +24,7 @@ import {
 import {
   generateQuickList,
   isDutyShift,
+  partTimeRequired,
   QUICK_DAILY_HOURS,
   QuickCell,
   QuickDayInfo,
@@ -367,6 +368,9 @@ export function computeScheduleStats(
       }
     }
 
+    // Part-time: owed/target is the contracted hours, not the owed-per-day sum.
+    if (member.partTime) requiredHours = partTimeRequired(member.partTime, calendarDays.length);
+
     const totalHours = workedHours + annualLeaveHours + reportHours;
 
     return {
@@ -656,6 +660,8 @@ export function generateFairSchedule(
   // Same as the tally (computeScheduleStats) and Hızlı Liste: an izin / rapor day takes
   // off that day's owed hours.
   const engineRequired = activeMembers.map((m) => {
+    // Part-time: contracted target replaces owed hours (and ignores izin/rapor deductions).
+    if (m.partTime) return partTimeRequired(m.partTime, calendarDays.length);
     let leave = 0;
     for (const day of calendarDays) {
       const c = cells[m.id][day.day];
@@ -685,6 +691,11 @@ export function generateFairSchedule(
     leaveModes: Object.fromEntries(
       activeMembers.map((m, p) => [engineNames[p], memberWeeklyLeave(m)])
     ),
+    // "Özel Durum": only this shift (ignored if the shift no longer exists), and part-time target.
+    restrictShift: activeMembers.map((m) =>
+      m.shiftRestriction && quickById.has(m.shiftRestriction) ? m.shiftRestriction : null
+    ),
+    partTime: activeMembers.map((m) => m.partTime ?? null),
   };
   const hooks: QuickEngineHooks = {
     seed: options.seed,

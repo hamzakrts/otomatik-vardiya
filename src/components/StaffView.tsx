@@ -282,6 +282,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
                     <th className="text-left px-3 py-2.5 font-semibold">Bağlantı</th>
                     <th className="text-center px-3 py-2.5 font-semibold">Nöbet Muaf</th>
                     <th className="text-center px-3 py-2.5 font-semibold">Haftalık İzin</th>
+                    <th className="text-center px-3 py-2.5 font-semibold">Özel Durum</th>
                     <th className="text-center px-3 py-2.5 font-semibold">Durum</th>
                     <th className="text-right px-4 py-2.5 font-semibold">Ekipten Çıkar</th>
                   </tr>
@@ -379,6 +380,74 @@ export const StaffView: React.FC<StaffViewProps> = ({
                                   <option value="weekday">Hafta içi</option>
                                   <option value="weekend">Hafta sonu</option>
                                 </select>
+                              </div>
+                            );
+                          })()}
+                        </td>
+                        <td className="px-3 py-3">
+                          {(() => {
+                            const shifts = team.rules.shifts;
+                            const selCls =
+                              'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer';
+                            const hasShift = m.shiftRestriction && shifts.some((s) => s.id === m.shiftRestriction);
+                            const selVal = m.partTime ? 'pt' : hasShift ? `shift:${m.shiftRestriction}` : '';
+                            const maxH = m.partTime?.period === 'monthly' ? 744 : 168;
+                            return (
+                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                <select
+                                  value={selVal}
+                                  onChange={(e) => {
+                                    const v = e.target.value;
+                                    if (v === '') onUpdateMember(m.id, { shiftRestriction: undefined, partTime: undefined });
+                                    else if (v === 'pt')
+                                      onUpdateMember(m.id, {
+                                        shiftRestriction: undefined,
+                                        partTime: m.partTime ?? { period: 'weekly', hours: 40 },
+                                      });
+                                    else onUpdateMember(m.id, { shiftRestriction: v.slice('shift:'.length), partTime: undefined });
+                                  }}
+                                  className={selCls}
+                                  aria-label={`${m.name} özel durum`}
+                                  title="Özel durum"
+                                >
+                                  <option value="">Normal</option>
+                                  {shifts.map((s) => (
+                                    <option key={s.id} value={`shift:${s.id}`}>
+                                      Sadece {s.name || s.code}
+                                    </option>
+                                  ))}
+                                  <option value="pt">Part-Time</option>
+                                </select>
+                                {m.partTime && (
+                                  <>
+                                    <select
+                                      value={m.partTime.period}
+                                      onChange={(e) =>
+                                        onUpdateMember(m.id, { partTime: { period: e.target.value as 'weekly' | 'monthly', hours: m.partTime!.hours } })
+                                      }
+                                      className={selCls}
+                                      aria-label={`${m.name} part-time periyodu`}
+                                      title="Part-time periyodu"
+                                    >
+                                      <option value="weekly">Haftalık</option>
+                                      <option value="monthly">Aylık</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={maxH}
+                                      step={1}
+                                      value={m.partTime.hours}
+                                      onChange={(e) => {
+                                        const h = Math.max(1, Math.min(maxH, Math.round(Number(e.target.value) || 0)));
+                                        onUpdateMember(m.id, { partTime: { period: m.partTime!.period, hours: h } });
+                                      }}
+                                      className="w-16 px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
+                                      aria-label={`${m.name} part-time saat`}
+                                      title="Part-time çalışma saati (haftalık 1–168, aylık 1–744)"
+                                    />
+                                  </>
+                                )}
                               </div>
                             );
                           })()}

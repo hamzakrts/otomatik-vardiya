@@ -51,6 +51,16 @@ export interface TeamMember {
   weeklyLeaveType?: WeeklyLeaveType;
   /** @deprecated Eski tek alanlı model; geriye dönük uyumluluk için okunur. */
   weeklyLeaveMode?: WeeklyLeaveMode;
+  /**
+   * "Özel Durum · Sadece X vardiyası": doluysa bu kişi yalnızca bu vardiya kimliğine yazılır;
+   * diğer iş vardiyaları motorda engellenir. Geçersiz/silinmiş vardiya kimliği yok sayılır.
+   */
+  shiftRestriction?: string;
+  /**
+   * "Özel Durum · Part-Time": doluysa kişinin zorunlu/hedef saati owed yerine bu sözleşme
+   * saatine göre hesaplanır (haftalık ya da aylık). Fazla mesai = çalışılan − hedef.
+   */
+  partTime?: { period: 'weekly' | 'monthly'; hours: number };
   linkedUserId?: string;
   joinedViaCode?: boolean;
   /** Employees joining via team code require manager approval before entering the team */

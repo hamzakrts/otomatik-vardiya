@@ -91,6 +91,7 @@ import {
   nextSeed,
 } from './utils/quickList';
 import { DayAssignmentPanel } from './components/DayAssignmentPanel';
+import { DayKuraPanel, KuraCandidate } from './components/DayKuraPanel';
 import { BalanceReportCard } from './components/BalanceReportCard';
 import { CeteleView } from './components/CeteleView';
 import { buildBalanceHistory, canViewCetele } from './utils/cetele';
@@ -105,11 +106,12 @@ import { StaffView } from './components/StaffView';
 import { ProfileSettingsView } from './components/ProfileSettingsView';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { PublicSite } from './components/PublicSite';
+import { KuraPage } from './components/KuraPage';
 import { PUBLIC_PAGE_META, PUBLIC_PAGE_PATHS, PublicPageId } from './data/publicContent';
 import { applySeo } from './utils/seo';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
-type PublicRoute = PublicPageId | 'login' | 'register';
+type PublicRoute = PublicPageId | 'login' | 'register' | 'kura';
 
 const PATH_TO_ROUTE: Record<string, PublicRoute> = {
   '': 'home',
@@ -117,12 +119,14 @@ const PATH_TO_ROUTE: Record<string, PublicRoute> = {
   ...Object.fromEntries(Object.entries(PUBLIC_PAGE_PATHS).map(([id, path]) => [path, id as PublicPageId])),
   '/giris': 'login',
   '/kaydol': 'register',
+  '/kura': 'kura',
 };
 
 const ROUTE_TO_PATH: Record<PublicRoute, string> = {
   ...PUBLIC_PAGE_PATHS,
   login: '/giris',
   register: '/kaydol',
+  kura: '/kura',
 };
 
 /**
@@ -229,8 +233,15 @@ export default function App() {
       ? 'Giriş Yap · Otomatik Vardiya'
       : publicRoute === 'register'
       ? 'Ücretsiz Kaydol · Otomatik Vardiya'
+      : publicRoute === 'kura'
+      ? 'Kura Çekilişi · Otomatik Vardiya'
       : PUBLIC_PAGE_META.home.title;
-    const description = meta ? meta.description : PUBLIC_PAGE_META.home.description;
+    const description =
+      publicRoute === 'kura'
+        ? 'Çarkı çevirerek nöbet, görev ya da izin sırası için kişileri tarafsız biçimde seçin. Ekip listesinden veya elle isim girerek ücretsiz kura çekin.'
+        : meta
+        ? meta.description
+        : PUBLIC_PAGE_META.home.description;
     applySeo({
       title,
       description,
@@ -995,6 +1006,27 @@ export default function App() {
     });
   };
 
+  // Gün bazlı kura: winners → o günün vardiyasına yaz; son uygulamayı geri alabilmek için anlık görüntü.
+  const [kuraUndo, setKuraUndo] = useState<{ memberId: string; day: number; cell: ScheduleCell | null }[] | null>(null);
+  const handleKuraApply = (dayKey: string, shiftId: string, winnerIds: string[]) => {
+    if (!currentTeam) return;
+    const day = Number(dayKey);
+    const snapshot = winnerIds.map((id) => {
+      const prev = activeSchedule.cells[id]?.[day];
+      return { memberId: id, day, cell: prev && prev.code ? { ...prev } : null };
+    });
+    setKuraUndo(snapshot);
+    handleSetCells(winnerIds.map((id) => ({ memberId: id, day, cell: { code: shiftId, locked: true, source: 'manual' } })));
+    const dayLabel = `${day} ${monthLabel}`;
+    showToast(`Kura: ${winnerIds.length} kişi ${dayLabel} gününe atandı.`, 'success');
+  };
+  const handleKuraUndo = () => {
+    if (!kuraUndo) return;
+    handleSetCells(kuraUndo);
+    setKuraUndo(null);
+    showToast('Son kura geri alındı.', 'info');
+  };
+
   const handleUpdateDayOverride = (day: number, override: DayOverride | null) => {
     if (!currentTeam) return;
     updateTeam(currentTeam.id, (t) => {
@@ -1304,6 +1336,18 @@ export default function App() {
     );
   }
 
+  // Kura çarkı: oturum açık olsun olmasın (ekip havuzu ya da elle giriş) çalışır.
+  if (publicRoute === 'kura') {
+    return (
+      <KuraPage
+        team={currentTeam}
+        user={currentUser}
+        onNavigateHome={() => navigatePublic('home')}
+        onOpenLogin={() => navigatePublic('login')}
+      />
+    );
+  }
+
   // If no active account session, show PublicSite or AuthScreen
   if (!currentUser || !currentTeam) {
     if (publicRoute === 'login' || publicRoute === 'register') {
@@ -1336,6 +1380,7 @@ export default function App() {
           page={publicRoute}
           onNavigate={(p) => navigatePublic(p)}
           onOpenAuth={(mode) => navigatePublic(mode)}
+          onOpenKura={() => navigatePublic('kura')}
           quickListSlot={
             <QuickListPage
               showAdSlots
@@ -1996,6 +2041,33 @@ export default function App() {
                     },
                   }))
                 }
+              />
+              <DayKuraPanel
+                firstWeekday={calendarDays[0]?.weekdayIndex ?? 0}
+                days={calendarDays.map((d) => ({ key: String(d.day), label: String(d.day), weekendLike: d.isWeekend || d.isHoliday }))}
+                shifts={currentTeam.rules.shifts.map((s) => ({ id: s.id, label: s.name || s.code }))}
+                candidatesForDay={(dayKey) => {
+                  const day = Number(dayKey);
+                  const shiftLabel = (id?: string) => {
+                    const s = currentTeam.rules.shifts.find((x) => x.id === id);
+                    return s ? s.name || s.code : id ?? '';
+                  };
+                  return currentTeam.members
+                    .filter((m) => m.active && m.approvalStatus !== 'pending')
+                    .map<KuraCandidate>((m) => {
+                      const cell = activeSchedule.cells[m.id]?.[day];
+                      const onLeave = Boolean(cell?.locked && ['Yİ', 'R', 'Nİ', 'B'].includes(cell.code));
+                      const notes: string[] = [];
+                      if (onLeave) notes.push(cell!.code === 'Yİ' ? 'yıllık izin' : cell!.code === 'R' ? 'rapor' : cell!.code === 'Nİ' ? 'nöbet izni' : 'boşluk');
+                      else if (cell?.code) notes.push(`atanmış: ${cell.code}`);
+                      if (m.shiftRestriction) notes.push(`sadece ${shiftLabel(m.shiftRestriction)}`);
+                      if (m.partTime) notes.push('part-time');
+                      return { id: m.id, name: m.name, note: notes.join(' · ') || undefined, disabled: onLeave };
+                    });
+                }}
+                applyWinners={handleKuraApply}
+                undoLast={handleKuraUndo}
+                canUndo={kuraUndo !== null}
               />
             </div>
           )}

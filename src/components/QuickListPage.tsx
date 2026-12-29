@@ -73,6 +73,7 @@ import {
 import { GridEditToolbar, SELECTED_CELL_STYLE, useGridEditing } from './GridEditing';
 import { HoursSummaryCells, HoursSummaryHead } from './HoursSummary';
 import { AdSlot } from './AdSlot';
+import { DayKuraPanel, KuraCandidate } from './DayKuraPanel';
 import {
   formatPeriodRange,
   isSchedulePeriod,
@@ -93,6 +94,12 @@ interface QuickListPageProps {
   showAdSlots?: boolean;
 }
 
+/** "Özel Durum": kişi ya yalnızca bir vardiyaya kısıtlanır ya da part-time hedef saate sahip olur. */
+interface SpecialStatus {
+  restrictShift?: string;
+  partTime?: { period: 'weekly' | 'monthly'; hours: number };
+}
+
 interface Draft {
   namesRaw: string;
   period: SchedulePeriod;
@@ -107,6 +114,8 @@ interface Draft {
   prevLastFromHistory: boolean;
   /** name → haftalık izin ({count:1|2, type:'weekday'|'weekend'|'random'}); eksik = rastgele */
   leaveModes: Record<string, QuickLeave>;
+  /** name → "Özel Durum": sadece bir vardiya ya da part-time hedef saat; eksik = normal */
+  special: Record<string, SpecialStatus>;
   /** "En fazla kaç gün arka arkaya günaşırı nöbet tutulacak?" — null = Sınırsız */
   maxAlternate: number | null;
   /** Üst üste en fazla boş gün (Nİ dahil); null = sınırsız */
@@ -140,6 +149,7 @@ function defaultDraft(): Draft {
     prevLast: {},
     prevLastFromHistory: false,
     leaveModes: {},
+    special: {},
     maxAlternate: null,
     maxDaysOff: null,
     maxOvertimeGap: null,
@@ -164,6 +174,7 @@ function loadDraft(): Draft {
       if (!Array.isArray(parsed.shifts) || parsed.shifts.length === 0) parsed.shifts = defaultQuickShifts();
       if (!parsed.prevLast || typeof parsed.prevLast !== 'object') parsed.prevLast = {};
       if (!parsed.leaveModes || typeof parsed.leaveModes !== 'object') parsed.leaveModes = {};
+      if (!parsed.special || typeof parsed.special !== 'object') parsed.special = {};
       if (!parsed.shortNames || typeof parsed.shortNames !== 'object') parsed.shortNames = {};
       if (typeof parsed.weeklyHours !== 'number' || !(parsed.weeklyHours > 0)) parsed.weeklyHours = DEFAULT_WEEKLY_HOURS;
       if (typeof parsed.maxAlternate !== 'number' || !(parsed.maxAlternate >= 1)) parsed.maxAlternate = null;
@@ -229,6 +240,13 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       else next[name] = nextLeave;
       return { ...prev, leaveModes: next };
     });
+  const setSpecial = (name: string, value: SpecialStatus | null) =>
+    setDraft((prev) => {
+      const next = { ...prev.special };
+      if (!value || (!value.restrictShift && !value.partTime)) delete next[name];
+      else next[name] = value;
+      return { ...prev, special: next };
+    });
   const setAllLeaveType = (type: QuickLeaveType) =>
     setDraft((prev) => {
       if (type === 'random') return { ...prev, leaveModes: {} };
@@ -258,6 +276,11 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
     const leaveModes = Object.fromEntries(
       Object.entries(draft.leaveModes).filter(([n, lv]) => names.includes(n) && lv && lv.type !== 'random')
     );
+    // "Özel Durum" → per-person arrays aligned to names (invalid/removed shift ids dropped).
+    const validShift = (id?: string) => (id && draft.shifts.some((s) => s.id === id) ? id : null);
+    const restrictShift = names.map((n) => validShift(draft.special[n]?.restrictShift));
+    const partTime = names.map((n) => draft.special[n]?.partTime ?? null);
+    const hasSpecial = restrictShift.some(Boolean) || partTime.some(Boolean);
     return {
       names,
       startDate: draft.startDate,
@@ -270,8 +293,9 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       maxDaysOff: draft.maxDaysOff,
       maxOvertimeGap: draft.maxOvertimeGap,
       leaveModes,
+      ...(hasSpecial ? { restrictShift, partTime } : {}),
     };
-  }, [names, draft.period, draft.prevLast, draft.leaveModes, draft.weeklyHours, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff, draft.maxOvertimeGap]);
+  }, [names, draft.period, draft.prevLast, draft.leaveModes, draft.special, draft.weeklyHours, draft.startDate, draft.endDate, draft.shifts, draft.maxAlternate, draft.maxDaysOff, draft.maxOvertimeGap]);
   const settingsKey = JSON.stringify(settings);
 
   // A generated list only stays on screen while its settings are unchanged.
@@ -712,6 +736,77 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
           </details>
         )}
 
+        {names.length > 0 && (
+          <details className="min-w-0 rounded-lg border border-slate-200 p-3">
+            <summary className="text-sm font-medium text-slate-800 cursor-pointer select-none">
+              Özel durum (kişiye özel)
+              <span className="ml-1 text-xs font-normal text-slate-500">— isteğe bağlı: sadece bir vardiya ya da part-time</span>
+            </summary>
+            <div className="mt-3 space-y-3">
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                {names.map((n) => {
+                  const sp = draft.special[n];
+                  const selVal = sp?.partTime ? 'pt' : sp?.restrictShift && draft.shifts.some((s) => s.id === sp.restrictShift) ? `shift:${sp.restrictShift}` : '';
+                  const selectCls =
+                    'px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 cursor-pointer';
+                  const onSelect = (v: string) => {
+                    if (v === '') setSpecial(n, null);
+                    else if (v === 'pt') setSpecial(n, { partTime: { period: sp?.partTime?.period ?? 'weekly', hours: sp?.partTime?.hours ?? draft.weeklyHours } });
+                    else setSpecial(n, { restrictShift: v.slice('shift:'.length) });
+                  };
+                  const maxH = sp?.partTime?.period === 'monthly' ? 744 : 168;
+                  return (
+                    <div key={n} className="flex flex-wrap items-center gap-2 py-1.5">
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{n}</span>
+                      <select value={selVal} onChange={(e) => onSelect(e.target.value)} className={selectCls} aria-label={`${n} özel durum`} title="Özel durum">
+                        <option value="">Normal</option>
+                        {draft.shifts.map((s) => (
+                          <option key={s.id} value={`shift:${s.id}`}>
+                            Sadece {s.label || s.id}
+                          </option>
+                        ))}
+                        <option value="pt">Part-Time</option>
+                      </select>
+                      {sp?.partTime && (
+                        <>
+                          <select
+                            value={sp.partTime.period}
+                            onChange={(e) => setSpecial(n, { partTime: { period: e.target.value as 'weekly' | 'monthly', hours: sp.partTime!.hours } })}
+                            className={selectCls}
+                            aria-label={`${n} part-time periyodu`}
+                            title="Part-time periyodu"
+                          >
+                            <option value="weekly">Haftalık</option>
+                            <option value="monthly">Aylık</option>
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={maxH}
+                            step={1}
+                            value={sp.partTime.hours}
+                            onChange={(e) => {
+                              const h = Math.max(1, Math.min(maxH, Math.round(Number(e.target.value) || 0)));
+                              setSpecial(n, { partTime: { period: sp.partTime!.period, hours: h } });
+                            }}
+                            className="w-20 px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
+                            aria-label={`${n} part-time saat`}
+                            title="Part-time çalışma saati"
+                          />
+                          <span className="text-[11px] text-slate-500">saat</span>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 leading-snug">
+                “Sadece X” seçilen kişi yalnızca o vardiyaya yazılır. “Part-Time” kişinin hedef (zorunlu) saatini girdiğiniz haftalık/aylık değere göre belirler; fazla mesai bu hedefe göre hesaplanır. Haftalık 1–168, aylık 1–744 saat girilebilir.
+              </p>
+            </div>
+          </details>
+        )}
+
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-medium text-slate-800 mb-1.5">Haftalık zorunlu çalışma süresi</legend>
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Haftalık zorunlu çalışma süresi">
@@ -1137,6 +1232,34 @@ export const QuickListPage: React.FC<QuickListPageProps> = ({ onExportToTeam, ex
       {showAdSlots && <AdSlot placement="form-alti" className="!px-0 !my-6" />}
 
       {/* 2. Matrix */}
+      {result && names.length > 0 && dates.length > 0 && (
+        <div className="mb-3">
+          <DayKuraPanel
+            days={dates.map((d, i) => ({ key: d, label: String(Number(d.slice(8, 10))), weekendLike: days[i]?.weekendLike }))}
+            shifts={draft.shifts.map((s) => ({ id: s.id, label: s.label || s.id }))}
+            candidatesForDay={(dateStr) => {
+              const ci = dates.indexOf(dateStr);
+              return names.map<KuraCandidate>((n, p) => {
+                const code = matrix[p]?.[ci]?.code ?? '';
+                const onLeave = ['Yİ', 'R', 'B', 'Nİ'].includes(code);
+                const notes: string[] = [];
+                if (onLeave) notes.push(code === 'Yİ' ? 'izin' : code === 'R' ? 'rapor' : code === 'Nİ' ? 'nöbet izni' : 'boş');
+                else if (code) notes.push(`atanmış: ${shiftById.get(code)?.label ?? code}`);
+                const sp = draft.special[n];
+                if (sp?.restrictShift) notes.push(`sadece ${shiftById.get(sp.restrictShift)?.label ?? sp.restrictShift}`);
+                if (sp?.partTime) notes.push('part-time');
+                return { id: n, name: n, note: notes.join(' · ') || undefined, disabled: onLeave };
+              });
+            }}
+            applyWinners={(dateStr, shiftId, winnerIds) =>
+              applyMany(winnerIds.map((n) => ({ name: n, date: dateStr, cell: { code: shiftId } })), 'Gün Kurası')
+            }
+            undoLast={() => {}}
+            canUndo={false}
+          />
+        </div>
+      )}
+
       {(draft.matrixShown || result) && names.length > 0 && dates.length > 0 && (
         <section id="hizli-cizelge" className="bg-white border border-slate-200 rounded-2xl scroll-mt-20 min-w-0">
           <div className="px-4 sm:px-6 py-4 border-b border-slate-100 space-y-3">

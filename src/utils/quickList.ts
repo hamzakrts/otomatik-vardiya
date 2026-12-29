@@ -49,6 +49,22 @@ export interface QuickLeave {
   type: QuickLeaveType;
 }
 
+/**
+ * Per-person "Özel Durum" (special status): either a shift this person may ONLY work
+ * (every other work shift is forbidden), a part-time weekly/monthly target, or neither.
+ */
+export interface PartTimeConfig {
+  period: 'weekly' | 'monthly';
+  /** Contracted hours for that period (validated 1..168 weekly / 1..744 monthly in the UI). */
+  hours: number;
+}
+
+/** Contracted target hours for a part-time person across a `days`-long list. */
+export function partTimeRequired(cfg: PartTimeConfig, days: number): number {
+  const perDay = cfg.period === 'weekly' ? cfg.hours / 7 : cfg.hours / 30.4375;
+  return Math.round(perDay * days * 10) / 10;
+}
+
 export interface QuickShift {
   /** G = gündüz, N = gece, A / A2 / A3… = ara vardiyalar */
   id: string;
@@ -101,6 +117,16 @@ export interface QuickSettings {
    * Missing or type 'random' = today's behaviour (no forced weekly leave day).
    */
   leaveModes?: Record<string, QuickLeave>;
+  /**
+   * "Özel Durum" — per person (aligned to `names`). A non-null entry restricts that person
+   * to ONLY the named work shift (e.g. "Sadece A Mesaisi"); every other work shift is refused.
+   */
+  restrictShift?: (string | null)[];
+  /**
+   * "Özel Durum · Part-Time" — per person (aligned to `names`). A non-null entry replaces the
+   * person's owed/target hours with the contracted part-time hours (so overtime = worked − target).
+   */
+  partTime?: (PartTimeConfig | null)[];
 }
 
 /** Manual cells by person name and date, so they survive edits to the name list. */
@@ -958,7 +984,16 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   const D = dates.length;
   const hours: Record<string, number> = Object.fromEntries(shifts.map((s) => [s.id, hooks.hours?.[s.id] ?? shiftHoursOf(s)]));
   const needOf = (d: number, sh: QuickShift) => (hooks.need ? hooks.need(d, sh.id) : shiftNeed(sh, days[d].weekendLike));
-  const allowedAt = (p: number, d: number, c: QuickCode) => (hooks.allowed ? hooks.allowed(p, d, c) : true);
+  // "Özel Durum · Sadece X vardiyası": a restricted person may take only that one work shift.
+  const restrictOf = settings.restrictShift ?? [];
+  const restrictOk = (p: number, c: QuickCode) => {
+    const r = restrictOf[p];
+    if (!r) return true;
+    // Only work-shift placements are restricted; Nİ / izin / rapor / boş stay allowed.
+    return !byId.has(c) || c === r;
+  };
+  const allowedAt = (p: number, d: number, c: QuickCode) =>
+    (hooks.allowed ? hooks.allowed(p, d, c) : true) && restrictOk(p, c);
   const isWork = (c: QuickCode) => byId.has(c);
   const hoursOf = (c: QuickCode) => hours[c] ?? 0;
   const label = (c: QuickCode) => byId.get(c)?.label ?? codeLabel(shifts, c);
@@ -1076,9 +1111,18 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   }
 
   // Hours owed: weekday hours minus excused days (izin, rapor, not) and weekly leave (Hİ).
+  // Part-time people: their contracted target replaces owed hours (and no Hİ deduction).
+  const partTimeOf = (p: number) => settings.partTime?.[p] ?? null;
   const required = (
-    hooks.required ?? names.map((_, p) => days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0))
-  ).map((base, p) => base - days.reduce((acc, day, d) => acc + (code(p, d) === 'Hİ' ? day.requiredHours : 0), 0));
+    hooks.required ??
+    names.map((_, p) => {
+      const pt = partTimeOf(p);
+      if (pt) return partTimeRequired(pt, D);
+      return days.reduce((acc, day, d) => acc + (EXCUSED.includes(code(p, d)) ? 0 : day.requiredHours), 0);
+    })
+  ).map((base, p) =>
+    partTimeOf(p) ? base : base - days.reduce((acc, day, d) => acc + (code(p, d) === 'Hİ' ? day.requiredHours : 0), 0)
+  );
 
   // Weekend balance target: share of weekend slots by available weekend days.
   const limitAlt = alternateLimit(settings.maxAlternate);
@@ -1890,19 +1934,25 @@ export function generateQuickList(settings: QuickSettings, manual: QuickManualMa
   return result;
 }
 
-/** Owed hours per person: the days' owed hours minus izin, rapor, not and weekly leave (Hİ) days. */
+/** Owed hours per person: the days' owed hours minus izin, rapor, not and weekly leave (Hİ) days.
+ *  Part-time people use their contracted target instead. */
 function requiredOf(r: QuickListResult, cells: QuickCell[][]): number[] {
-  return cells.map((row) => r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) || row[d].code === 'Hİ' ? 0 : day.requiredHours), 0));
+  return cells.map((row, p) => {
+    const pt = r.settings.partTime?.[p];
+    if (pt) return partTimeRequired(pt, r.days.length);
+    return r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) || row[d].code === 'Hİ' ? 0 : day.requiredHours), 0);
+  });
 }
 
 function buildSummary(r: QuickListResult, required?: number[], wkAvail?: number[], wkTarget?: number[]): QuickSummaryRow[] {
   const ids = r.settings.shifts.map((s) => s.id);
-  const report = balanceReport(r.settings, r.cells, r.dates, true, { required: required ?? requiredOf(r, r.cells), hours: r.hours });
+  const reqArr = required ?? requiredOf(r, r.cells);
+  const report = balanceReport(r.settings, r.cells, r.dates, true, { required: reqArr, hours: r.hours });
   return r.settings.names.map((name, p) => {
     const row = r.cells[p];
     const counts = Object.fromEntries(ids.map((id) => [id, row.filter((c) => c.code === id).length])) as Record<string, number>;
     const worked = row.reduce((a, c) => a + (r.hours[c.code] ?? 0), 0);
-    const req = required ? required[p] : r.days.reduce((a, day, d) => a + (EXCUSED.includes(row[d].code) || row[d].code === 'Hİ' ? 0 : day.requiredHours), 0);
+    const req = reqArr[p];
     const prev = r.summary[p];
     return {
       name,

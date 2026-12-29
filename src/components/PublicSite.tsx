@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  Dices,
   Users,
 } from 'lucide-react';
 import {
@@ -89,6 +90,8 @@ interface PublicSiteProps {
   page: PublicPageId;
   onNavigate: (page: PublicPageId) => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
+  /** Opens the /kura draw-wheel page. */
+  onOpenKura: () => void;
   /** Rendered on the "hizli-liste" page (the account-free generator). */
   quickListSlot?: React.ReactNode;
 }
@@ -137,8 +140,18 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   page,
   onNavigate,
   onOpenAuth,
+  onOpenKura,
   quickListSlot,
 }) => {
+  /** Real link to /kura that navigates in place on a normal click. */
+  const kuraLinkProps = {
+    href: '/kura',
+    onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      onOpenKura();
+    },
+  };
 
   // Contact form state
   const [contactName, setContactName] = useState('');
@@ -207,15 +220,26 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           >
             Otomatik <span className="text-teal-700">Vardiya</span>
           </a>
-          <button
-            type="button"
-            onClick={() => openAuth('login')}
-            data-testid="team-login"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold text-teal-800 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <Users className="w-4 h-4" aria-hidden />
-            Ekip Girişi
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              {...kuraLinkProps}
+              data-testid="kura-nav"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-teal-800 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Dices className="w-4 h-4" aria-hidden />
+              Kura
+            </a>
+            <button
+              type="button"
+              onClick={() => openAuth('login')}
+              data-testid="team-login"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold text-teal-800 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Users className="w-4 h-4" aria-hidden />
+              <span className="hidden sm:inline">Ekip Girişi</span>
+              <span className="sm:hidden">Giriş</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -286,6 +310,14 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                       >
                         Hızlı Liste Yap
                         <ArrowRight className="w-4 h-4" />
+                      </a>
+                      <a
+                        {...kuraLinkProps}
+                        data-testid="hero-kura"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-teal-800 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Dices className="w-4 h-4" aria-hidden />
+                        Kura Çek
                       </a>
                       <button
                         type="button"
