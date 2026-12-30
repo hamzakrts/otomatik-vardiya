@@ -1,3 +1,8 @@
+// Imported so Vite emits one hashed asset: the home-page hero. The <link rel="preload">
+// in index.html (href "/src/assets/images/hero_...jpg") is rewritten by Vite to that same
+// hashed URL, so the preload and the <img> share one request instead of two.
+import heroImage from '../assets/images/hero_shift_planning_1797788433401.jpg';
+
 export type PublicPageId =
   | 'home'
   | 'hizli-liste'
@@ -389,7 +394,7 @@ export interface TopicArticle {
 }
 
 export const BLOG_IMAGE_BASE = '/src/assets/images/blog';
-export const HERO_IMAGE = '/src/assets/images/hero_shift_planning_1797788433401.jpg';
+export const HERO_IMAGE = heroImage;
 export const SECTORS_IMAGE = '/src/assets/images/topic_sectors_workplace_1797788434137.jpg';
 export const MOBILE_IMAGE = '/src/assets/images/topic_mobile_calendar_1797788433957.jpg';
 
