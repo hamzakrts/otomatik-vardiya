@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronLeft,
@@ -77,8 +77,6 @@ import {
   updateUserTeam,
 } from './lib/remoteDb';
 import { buildDemoMessages, buildInitialDatabase } from './data/seed';
-import { TeamChat } from './components/TeamChat';
-import { QuickListPage } from './components/QuickListPage';
 import {
   applyQuickListImport,
   countQuickImportOverwrites,
@@ -90,25 +88,45 @@ import {
   holdsHardLines,
   nextSeed,
 } from './utils/quickList';
-import { DayAssignmentPanel } from './components/DayAssignmentPanel';
-import { DayKuraPanel, KuraCandidate } from './components/DayKuraPanel';
-import { BalanceReportCard } from './components/BalanceReportCard';
-import { CeteleView } from './components/CeteleView';
+import type { KuraCandidate } from './components/DayKuraPanel';
 import { buildBalanceHistory, canViewCetele } from './utils/cetele';
 import { formatPeriodRange, isWeekly, PERIOD_LABEL, weeklyPeriodsInMonth } from './utils/periods';
 import { generateTeamRange, generationRanges } from './utils/teamPeriods';
-import { AuthScreen } from './components/AuthScreen';
-import { EmployeePortal } from './components/EmployeePortal';
-import { ScheduleGrid } from './components/ScheduleGrid';
-import { FairnessView } from './components/FairnessView';
-import { RequestsView } from './components/RequestsView';
-import { StaffView } from './components/StaffView';
-import { ProfileSettingsView } from './components/ProfileSettingsView';
-import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { PublicSite } from './components/PublicSite';
-import { KuraPage } from './components/KuraPage';
 import { PUBLIC_PAGE_META, PUBLIC_PAGE_PATHS, PublicPageId } from './data/publicContent';
 import { applySeo } from './utils/seo';
+
+// Code-splitting: these views never appear on the public marketing/landing path
+// (home, blog, guides), so they load as separate chunks on demand instead of
+// bloating the initial bundle that gates the home-page LCP. Behaviour is
+// unchanged; only module load timing differs (a brief Suspense fallback the
+// first time each authenticated/tool view is opened).
+const TeamChat = lazy(() => import('./components/TeamChat').then((m) => ({ default: m.TeamChat })));
+const QuickListPage = lazy(() => import('./components/QuickListPage').then((m) => ({ default: m.QuickListPage })));
+const DayAssignmentPanel = lazy(() => import('./components/DayAssignmentPanel').then((m) => ({ default: m.DayAssignmentPanel })));
+const DayKuraPanel = lazy(() => import('./components/DayKuraPanel').then((m) => ({ default: m.DayKuraPanel })));
+const BalanceReportCard = lazy(() => import('./components/BalanceReportCard').then((m) => ({ default: m.BalanceReportCard })));
+const CeteleView = lazy(() => import('./components/CeteleView').then((m) => ({ default: m.CeteleView })));
+const AuthScreen = lazy(() => import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })));
+const EmployeePortal = lazy(() => import('./components/EmployeePortal').then((m) => ({ default: m.EmployeePortal })));
+const ScheduleGrid = lazy(() => import('./components/ScheduleGrid').then((m) => ({ default: m.ScheduleGrid })));
+const FairnessView = lazy(() => import('./components/FairnessView').then((m) => ({ default: m.FairnessView })));
+const RequestsView = lazy(() => import('./components/RequestsView').then((m) => ({ default: m.RequestsView })));
+const StaffView = lazy(() => import('./components/StaffView').then((m) => ({ default: m.StaffView })));
+const ProfileSettingsView = lazy(() => import('./components/ProfileSettingsView').then((m) => ({ default: m.ProfileSettingsView })));
+const PrintPreviewModal = lazy(() => import('./components/PrintPreviewModal').then((m) => ({ default: m.PrintPreviewModal })));
+const KuraPage = lazy(() => import('./components/KuraPage').then((m) => ({ default: m.KuraPage })));
+
+/** Fallback shown while a lazily-loaded view chunk is fetched. */
+const ChunkFallback = ({ full = false }: { full?: boolean }) => (
+  <div
+    className={`flex items-center justify-center text-sm text-slate-500 ${
+      full ? 'min-h-screen bg-[#F6F8FA]' : 'py-16'
+    }`}
+  >
+    Yükleniyor…
+  </div>
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
 
 type PublicRoute = PublicPageId | 'login' | 'register' | 'kura';
@@ -1383,12 +1401,14 @@ export default function App() {
   // Kura çarkı: oturum açık olsun olmasın (ekip havuzu ya da elle giriş) çalışır.
   if (publicRoute === 'kura') {
     return (
-      <KuraPage
-        team={currentTeam}
-        user={currentUser}
-        onNavigateHome={() => navigatePublic('home')}
-        onOpenLogin={() => navigatePublic('login')}
-      />
+      <Suspense fallback={<ChunkFallback full />}>
+        <KuraPage
+          team={currentTeam}
+          user={currentUser}
+          onNavigateHome={() => navigatePublic('home')}
+          onOpenLogin={() => navigatePublic('login')}
+        />
+      </Suspense>
     );
   }
 
@@ -1397,15 +1417,17 @@ export default function App() {
     if (publicRoute === 'login' || publicRoute === 'register') {
       return (
         <>
-          <AuthScreen
-            key={publicRoute}
-            initialMode={publicRoute}
-            onBackToHome={() => navigatePublic('home')}
-            onLogin={handleLoginAttempt}
-            onDemoLogin={handleDemoLogin}
-            onRegisterManager={handleRegisterManager}
-            onRegisterEmployee={handleRegisterEmployee}
-          />
+          <Suspense fallback={<ChunkFallback full />}>
+            <AuthScreen
+              key={publicRoute}
+              initialMode={publicRoute}
+              onBackToHome={() => navigatePublic('home')}
+              onLogin={handleLoginAttempt}
+              onDemoLogin={handleDemoLogin}
+              onRegisterManager={handleRegisterManager}
+              onRegisterEmployee={handleRegisterEmployee}
+            />
+          </Suspense>
           {toast && (
             <div
               role="status"
@@ -1426,11 +1448,13 @@ export default function App() {
           onOpenAuth={(mode) => navigatePublic(mode)}
           onOpenKura={() => navigatePublic('kura')}
           quickListSlot={
-            <QuickListPage
-              showAdSlots
-              onExportToTeam={handleStashQuickList}
-              exportHint="Liste yalnızca bu cihazda bekletilir. Yönetici hesabınızla girdiğinizde onayınızla ekibin çizelgesine aktarılır."
-            />
+            <Suspense fallback={<ChunkFallback />}>
+              <QuickListPage
+                showAdSlots
+                onExportToTeam={handleStashQuickList}
+                exportHint="Liste yalnızca bu cihazda bekletilir. Yönetici hesabınızla girdiğinizde onayınızla ekibin çizelgesine aktarılır."
+              />
+            </Suspense>
           }
         />
         {toast && (
@@ -1622,6 +1646,7 @@ export default function App() {
         </nav>
 
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          <Suspense fallback={<ChunkFallback />}>
           {employeeTab === 'messages' ? (
             <TeamChat key={currentTeam.id} team={currentTeam} user={currentUser} variant="page" demo={isDemo} demoMessages={demoMessages} />
           ) : (
@@ -1639,6 +1664,7 @@ export default function App() {
             onDeleteRequest={handleDeleteRequest}
           />
           )}
+          </Suspense>
         </main>
 
         {toast && (
@@ -1937,6 +1963,7 @@ export default function App() {
           )}
         </div>
 
+        <Suspense fallback={<ChunkFallback />}>
         <main
           className={`flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto ${
             showPrintPreview ? 'no-print' : ''
@@ -2253,6 +2280,7 @@ export default function App() {
             />
           )}
         </main>
+        </Suspense>
       </div>
 
       {/* Create New Team Modal */}
@@ -2401,6 +2429,7 @@ export default function App() {
 
       {/* Print Preview Modal */}
       {showPrintPreview && (
+        <Suspense fallback={null}>
         <PrintPreviewModal
           team={currentTeam}
           monthLabel={monthLabel}
@@ -2434,6 +2463,7 @@ export default function App() {
           }}
           onClose={() => setShowPrintPreview(false)}
         />
+        </Suspense>
       )}
 
       {/* Toast */}

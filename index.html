@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- LCP hero image: start fetching during HTML parse (in parallel with the JS
+         bundle) so the largest paint on the home page is not gated by React boot. -->
+    <link
+      rel="preload"
+      as="image"
+      href="/src/assets/images/hero_shift_planning_1797788433401.jpg"
+      fetchpriority="high"
+    />
     <title>Otomatik Vardiya — Ücretsiz Aylık Vardiya ve Nöbet Planlayıcı</title>
     <meta name="description" content="Vardiyalı çalışılan tüm işyerleri için ücretsiz aylık nöbet ve vardiya planlama uygulaması. İzin takibi, adil saat dengesi, esnek vardiya kuralları ve yazdırılabilir çizelgeler." />
     <meta property="og:title" content="Otomatik Vardiya — Ücretsiz Aylık Vardiya ve Nöbet Planlayıcı" />
