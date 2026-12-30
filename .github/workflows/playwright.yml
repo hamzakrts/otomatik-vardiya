@@ -36,6 +36,16 @@ jobs:
 
       - name: Run E2E tests
         run: npx playwright test
+        # Vite inlines these at build time. Without a non-empty VITE_SUPABASE_ANON_KEY
+        # the app renders only its "Supabase ayarı eksik" config screen (see
+        # src/lib/supabase.ts → isSupabaseConfigured and the early return in App.tsx),
+        # so every page would be that screen and the whole suite fails. The .env.local
+        # that provides the key locally is gitignored, so CI has none. Demo/örnek flows
+        # are fully local and make no Supabase request (the isolation test asserts zero),
+        # so a placeholder is enough to let the real UI render.
+        env:
+          VITE_SUPABASE_URL: https://ci-e2e.placeholder.local
+          VITE_SUPABASE_ANON_KEY: ci-e2e-placeholder-anon-key
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
