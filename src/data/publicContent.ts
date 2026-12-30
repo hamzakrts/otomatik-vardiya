@@ -32,7 +32,15 @@ export type PublicPageId =
   | 'blog-fastfood'
   | 'blog-magaza'
   | 'blog-ozel-guvenlik'
-  | 'blog-kura-carki';
+  | 'blog-kura-carki'
+  | 'araclar'
+  | 'araclar-mesai-ozel-durum'
+  | 'kullanim-alanlari'
+  | 'kullanim-hastane'
+  | 'kullanim-cagri-merkezi'
+  | 'kullanim-ozel-guvenlik'
+  | 'kullanim-fabrika'
+  | 'kullanim-perakende';
 
 /** Real URL path of every public page (also used by sitemap.xml). */
 export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
@@ -70,6 +78,14 @@ export const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
   'blog-magaza': '/blog/giyim-magazacilik-vardiya-plani-hafta-sonu-shift-ve-liste',
   'blog-ozel-guvenlik': '/blog/ozel-guvenlik-vardiya-sistemi-12-24-shift-ve-liste',
   'blog-kura-carki': '/blog/ayni-gune-bosluk-talebi-kura-carki',
+  araclar: '/araclar',
+  'araclar-mesai-ozel-durum': '/araclar/mesai-ve-ozel-durum',
+  'kullanim-alanlari': '/kullanim-alanlari',
+  'kullanim-hastane': '/kullanim-alanlari/hastane-servis-nobetleri',
+  'kullanim-cagri-merkezi': '/kullanim-alanlari/cagri-merkezi-vardiyalari',
+  'kullanim-ozel-guvenlik': '/kullanim-alanlari/ozel-guvenlik-12-24-vardiya',
+  'kullanim-fabrika': '/kullanim-alanlari/fabrika-uretim-vardiya-degisimi',
+  'kullanim-perakende': '/kullanim-alanlari/perakende-cakisan-bosluk-kurasi',
 };
 
 /** One name per page, used by the menu, footer, breadcrumb and browser title. */
@@ -108,6 +124,14 @@ export const PUBLIC_PAGE_LABEL: Record<PublicPageId, string> = {
   'blog-magaza': 'Giyim ve Mağazacılıkta Vardiya Planı',
   'blog-ozel-guvenlik': 'Özel Güvenlik Vardiya Sistemi',
   'blog-kura-carki': 'Kura Çarkı ile Adil Boşluk Dağıtımı',
+  araclar: 'Araçlar',
+  'araclar-mesai-ozel-durum': 'Mesai ve Özel Durum Hesabı',
+  'kullanim-alanlari': 'Kullanım Alanları',
+  'kullanim-hastane': 'Hastane ve Servis Nöbetleri',
+  'kullanim-cagri-merkezi': 'Çağrı Merkezi Vardiyaları',
+  'kullanim-ozel-guvenlik': 'Özel Güvenlik 12/24 Vardiya',
+  'kullanim-fabrika': 'Fabrika ve Üretim Vardiya Değişimi',
+  'kullanim-perakende': 'Perakende ve Çakışan Boşluk Kurası',
 };
 
 /** Middle breadcrumb step for grouped pages. */
@@ -139,6 +163,44 @@ export const PUBLIC_PAGE_SECTION: Partial<Record<PublicPageId, string>> = {
   'blog-magaza': 'Blog',
   'blog-ozel-guvenlik': 'Blog',
   'blog-kura-carki': 'Blog',
+  'araclar-mesai-ozel-durum': 'Araçlar',
+  'kullanim-hastane': 'Kullanım Alanları',
+  'kullanim-cagri-merkezi': 'Kullanım Alanları',
+  'kullanim-ozel-guvenlik': 'Kullanım Alanları',
+  'kullanim-fabrika': 'Kullanım Alanları',
+  'kullanim-perakende': 'Kullanım Alanları',
+};
+
+/**
+ * Parent (hub) page a sub-page belongs to. Drives the clickable middle breadcrumb
+ * step and the JSON-LD BreadcrumbList, so grouped pages link back to their hub.
+ */
+export const PUBLIC_PAGE_PARENT: Partial<Record<PublicPageId, PublicPageId>> = {
+  'rehber-haftalik-izin': 'rehber',
+  'rehber-yillik-mesai': 'rehber',
+  'rehber-liste-hazirlama': 'rehber',
+  'blog-ebe-hemsire': 'blog',
+  'blog-anestezi': 'blog',
+  'blog-polis': 'blog',
+  'blog-itfaiye': 'blog',
+  'blog-petrol': 'blog',
+  'blog-acil-triyaj': 'blog',
+  'blog-haftalik-saat-mesai': 'blog',
+  'blog-devir-kidem-shift': 'blog',
+  'blog-degisim-sablon-sozluk': 'blog',
+  'blog-liste-duzen-guncelleme': 'blog',
+  'blog-fabrika': 'blog',
+  'blog-cagri-merkezi': 'blog',
+  'blog-fastfood': 'blog',
+  'blog-magaza': 'blog',
+  'blog-ozel-guvenlik': 'blog',
+  'blog-kura-carki': 'blog',
+  'araclar-mesai-ozel-durum': 'araclar',
+  'kullanim-hastane': 'kullanim-alanlari',
+  'kullanim-cagri-merkezi': 'kullanim-alanlari',
+  'kullanim-ozel-guvenlik': 'kullanim-alanlari',
+  'kullanim-fabrika': 'kullanim-alanlari',
+  'kullanim-perakende': 'kullanim-alanlari',
 };
 
 export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description: string }> = {
@@ -248,6 +310,38 @@ export const PUBLIC_PAGE_META: Record<PublicPageId, { title: string; description
     title: 'Aynı Güne Boşluk Talebi: Kura Çarkı ile Adil Çözüm · Otomatik Vardiya',
     description: 'Aynı gün birden fazla çalışan boşluk/izin istediğinde tartışmadan nasıl karar verilir? Hızlı liste ve ekip yönetici ekranındaki kura çarkı rehberi. otomatikvardiya.com.',
   },
+  araclar: {
+    title: 'Vardiya Araçları: Hızlı Liste, Ekip Yönetimi ve Kura Çarkı · Otomatik Vardiya',
+    description: 'Otomatik Vardiya’nın araçları tek sayfada: hesapsız Hızlı Liste, oturum kodlu Ekip Yönetimi, çakışan boşluk için Kura Çarkı ve fazla mesai hesabı. Hangisini ne zaman seçersiniz?',
+  },
+  'araclar-mesai-ozel-durum': {
+    title: 'Fazla Mesai ve Özel Durum Hesabı: Part-Time, Saatlik, 8 Saat Basamak · Otomatik Vardiya',
+    description: 'Part-time ve saat bazlı çalışanların mesaisi, 8 saatlik basamakla fazla mesai eşitleme ve kişiye özel durumlar pratikte nasıl çalışır? Örneklerle anlatım.',
+  },
+  'kullanim-alanlari': {
+    title: 'Kullanım Alanları: Hangi Sektörde Nasıl Vardiya Kurulur · Otomatik Vardiya',
+    description: 'Hastane nöbetinden çağrı merkezine, özel güvenlik 12/24’ten fabrika vardiya değişimine ve perakendeye: her iş kolunun kendi sorununa göre liste kurma yolları.',
+  },
+  'kullanim-hastane': {
+    title: 'Hastane ve Servis Nöbetleri İçin Vardiya Listesi · Otomatik Vardiya',
+    description: 'Yoğun bakım, acil ve yataklı serviste gece nöbeti, kıdem dengesi ve devir teslim açıklarını bitiren bir nöbet listesi nasıl kurulur? Pratik adımlar.',
+  },
+  'kullanim-cagri-merkezi': {
+    title: 'Çağrı Merkezi Vardiyaları İçin Pik Saat ve Shift Planı · Otomatik Vardiya',
+    description: 'Çağrı merkezinde pik saat yoğunluğu, mola çakışması ve hafta sonu adaletini dengeleyen bir vardiya düzeni kurmanın pratik yolu.',
+  },
+  'kullanim-ozel-guvenlik': {
+    title: 'Özel Güvenlik 12/24 Vardiya ve Nokta Listesi · Otomatik Vardiya',
+    description: '12/24 ve 8 saatlik güvenlik vardiyalarında dinlenme süresini koruyarak nokta listesi ve fazla mesai dengesini kuran çizelge nasıl hazırlanır?',
+  },
+  'kullanim-fabrika': {
+    title: 'Fabrika ve Üretim Vardiya Değişimi: Üçlü Shift ve Hat Dengesi · Otomatik Vardiya',
+    description: 'Üretim hattında üçlü vardiya, rapor/izin açığı ve hat dengesini bozmadan vardiya değişimini yöneten bir liste nasıl kurulur? Saha odaklı anlatım.',
+  },
+  'kullanim-perakende': {
+    title: 'Perakende Vardiya Planı ve Çakışan Boşluk Kurası · Otomatik Vardiya',
+    description: 'Mağaza ve perakendede hafta sonu yoğunluğu, kasa dengesi ve aynı güne düşen boşluk taleplerini kura çarkıyla adil çözen vardiya planı.',
+  },
 };
 
 export interface ArticleTable {
@@ -279,6 +373,11 @@ export interface TopicArticle {
   featuredImage?: string;
   featuredImageAlt?: string;
   intro: string;
+  /**
+   * Optional "Kısa Cevap" (short answer) box shown right after the hero: a 2-3 sentence
+   * direct answer plus optional step bullets. Helps featured snippets / AI overviews.
+   */
+  summary?: { text: string; steps?: string[] };
   /** Extra lead paragraphs shown under the intro (before the body card). */
   introExtra?: string[];
   /** Second photo shown inside the article body (blog posts). */
@@ -656,7 +755,7 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'rehber-haftalik-izin', 'rehber-yillik-mesai', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-hastane', 'rehber-haftalik-izin', 'rehber-yillik-mesai', 'sss'],
   },
   {
     id: 'blog-anestezi',
@@ -851,6 +950,15 @@ export const BLOG_POSTS: TopicArticle[] = [
   },
   {
     id: 'blog-acil-triyaj',
+    summary: {
+      text: 'Acil serviste nöbet listesi, triyaj alanlarının kesintisiz dolu kalması ve gece dinlenmesinin korunmasıyla başlar. Her vardiya için zorunlu kadroyu girin, kıdem ve saat farkını sınır içinde tutun; izin ve raporları işaretleyip kalan nöbetleri sistem dağıtsın, çakışan boşlukta kura çarkını kullanın.',
+      steps: [
+        'Vardiya ve kadro sayısını alanlara göre girin.',
+        'Gece çıkışı dinlenme kuralını ve saat farkı sınırını belirleyin.',
+        'İzin ve raporları işaretleyin; açık nöbetleri sistem dağıtsın.',
+        'Aynı güne çakışan boşlukta kura çarkıyla tarafsız seçim yapın.',
+      ],
+    },
     kicker: 'Sağlık & Acil',
     featuredImage: `${BLOG_IMAGE_BASE}/blog-acil-triyaj.jpg`,
     featuredImageAlt: 'Acil servis triyaj masasında nöbet listesini kontrol eden sağlık ekibi',
@@ -906,10 +1014,19 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'blog-ebe-hemsire', 'rehber-yillik-mesai', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-hastane', 'blog-ebe-hemsire', 'rehber-yillik-mesai', 'sss'],
   },
   {
     id: 'blog-haftalik-saat-mesai',
+    summary: {
+      text: 'Haftalık çalışma süresi beşe bölünerek günlük zorunlu saat bulunur (40 saat → günde 8). Hafta içi 8, arife 5, hafta sonu ve resmî tatil 0 saat sayılır; izin ve rapor günleri zorunlu saatten düşülür. Fazla mesai, çalışılan saatle zorunlu saat arasındaki farktır ve ekip içinde sekiz saatlik basamaklarla dengelenir.',
+      steps: [
+        'Günlük zorunlu saat = haftalık süre ÷ 5.',
+        'Hafta içi 8, arife 5, hafta sonu/tatil 0 saat.',
+        'İzin ve rapor günleri zorunlu saatten düşülür.',
+        'Fazla mesai = çalışılan saat − zorunlu saat.',
+      ],
+    },
     kicker: 'Kural, Hesap & Haklar',
     featuredImage: `${BLOG_IMAGE_BASE}/blog-haftalik-saat-mesai.jpg`,
     featuredImageAlt: 'Haftalık çalışma saati ve fazla mesai hesabını inceleyen vardiya sorumlusu',
@@ -999,7 +1116,7 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'rehber-yillik-mesai', 'rehber-haftalik-izin', 'sss'],
+    internalLinks: ['hizli-liste', 'araclar-mesai-ozel-durum', 'rehber-yillik-mesai', 'rehber-haftalik-izin', 'sss'],
   },
   {
     id: 'blog-devir-kidem-shift',
@@ -1250,6 +1367,15 @@ export const BLOG_POSTS: TopicArticle[] = [
   },
   {
     id: 'blog-fabrika',
+    summary: {
+      text: 'Üçlü vardiyada her hattın zorunlu kadrosunu ayrı tutun; bir hattan kişi kaydırırken diğerinde açık doğup doğmadığını aynı tabloda görün. Gece rotasyonunu dönüşümlü kurun, rapor ve izin açıklarını işaretleyin, kalan vardiyaları saat farkı sınırı içinde dengeli dağıtın.',
+      steps: [
+        'Üç vardiyayı ve her hattın zorunlu kişi sayısını girin.',
+        'Gece vardiyası rotasyonunu ve dinlenmeyi belirleyin.',
+        'Rapor ve izin günlerini işaretleyin; açıkları sistem dağıtsın.',
+        'Pazar ve gece yükünü ekip içinde dönüşümlü tutun.',
+      ],
+    },
     kicker: 'Sanayi & Üretim',
     featuredImage: `${BLOG_IMAGE_BASE}/blog-fabrika.jpg`,
     featuredImageAlt: 'Fabrika üretim hattında üçlü vardiya düzeninde çalışan operatörler',
@@ -1298,10 +1424,19 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'blog-devir-kidem-shift', 'rehber-liste-hazirlama', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-fabrika', 'blog-devir-kidem-shift', 'rehber-liste-hazirlama', 'sss'],
   },
   {
     id: 'blog-cagri-merkezi',
+    summary: {
+      text: 'Çağrı merkezinde liste, telefonun en çok çaldığı saatlere göre kurulur. Pik saatleri ayrı vardiya dilimi gibi düşünüp o dilimlere daha çok kişi atayın; molaları kaydırmalı verin ve hafta sonu-gece yükünü ekip içinde dönüşümlü dağıtın.',
+      steps: [
+        'Vardiya aralıklarını pik saatleri kapsayacak şekilde kurun.',
+        'Yoğun dilimlere daha fazla kişi atayın.',
+        'Molaları kaydırmalı planlayın; pik anında masa boş kalmasın.',
+        'Hafta sonu ve gece dilimlerini dönüşümlü yazın.',
+      ],
+    },
     kicker: 'İletişim & Teknoloji',
     featuredImage: `${BLOG_IMAGE_BASE}/blog-cagri-merkezi.jpg`,
     featuredImageAlt: 'Çağrı merkezinde pik saat vardiyasında kulaklıkla görüşme yapan müşteri temsilcileri',
@@ -1350,7 +1485,7 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'blog-haftalik-saat-mesai', 'topic-vardiya', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-cagri-merkezi', 'blog-haftalik-saat-mesai', 'topic-vardiya', 'sss'],
   },
   {
     id: 'blog-fastfood',
@@ -1393,7 +1528,7 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'blog-magaza', 'rehber-liste-hazirlama', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-perakende', 'blog-magaza', 'rehber-liste-hazirlama', 'sss'],
   },
   {
     id: 'blog-magaza',
@@ -1444,10 +1579,19 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'blog-fastfood', 'rehber-haftalik-izin', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-perakende', 'blog-fastfood', 'rehber-haftalik-izin', 'sss'],
   },
   {
     id: 'blog-ozel-guvenlik',
+    summary: {
+      text: 'Özel güvenlikte liste, her noktayı kesintisiz dolu tutarken dinlenme süresini korumak üzerine kuruludur. 12/24 ya da 8 saatlik düzeni seçin, her nokta için zorunlu kişi sayısını girin; sistem kimseyi dinlenmesi dolmadan tekrar göreve yazmaz ve fazla mesai farkını sekiz saatlik basamaklarla dengeler.',
+      steps: [
+        'Vardiya tipini seçin (12/24 veya 8 saatlik üçlü düzen).',
+        'Her nokta için zorunlu kişi sayısını tanımlayın.',
+        'Dinlenme süresi kuralını belirleyin; sistem buna uyar.',
+        'Fazla mesai farkını sekiz saatlik basamakla dengeleyin.',
+      ],
+    },
     kicker: 'Güvenlik & Acil',
     featuredImage: `${BLOG_IMAGE_BASE}/blog-ozel-guvenlik.jpg`,
     featuredImageAlt: '12/24 vardiya düzeninde görev başında olan özel güvenlik ekibi',
@@ -1488,10 +1632,19 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'blog-polis', 'blog-itfaiye', 'sss'],
+    internalLinks: ['hizli-liste', 'kullanim-ozel-guvenlik', 'blog-polis', 'blog-itfaiye', 'sss'],
   },
   {
     id: 'blog-kura-carki',
+    summary: {
+      text: 'Aynı güne birden fazla kişi boşluk isterse kararı kişisellikten çıkarın: çizelgede o güne tıklayıp kura çarkını açın, adayları ekleyin ve çarkı çevirin. Çıkan isim tek tıkla listeye işlenir; seçim herkesin gördüğü tarafsız bir çekilişle yapıldığı için tartışma azalır.',
+      steps: [
+        'Çizelgede çakışma yaşanan güne tıklayın.',
+        'Boşluk isteyen kişileri çarka ekleyin, kaç kişi seçileceğini girin.',
+        'Çarkı çevirin; sonuç herkesin önünde belli olsun.',
+        'Çıkan ismi tek tıkla çizelgeye uygulayın.',
+      ],
+    },
     kicker: 'Kura & Adil Dağıtım',
     featuredImage: `${BLOG_IMAGE_BASE}/blog-kura-carki.jpg`,
     featuredImageAlt:
@@ -1544,7 +1697,365 @@ export const BLOG_POSTS: TopicArticle[] = [
         ],
       },
     ],
-    internalLinks: ['hizli-liste', 'rehber', 'blog-devir-kidem-shift', 'blog-degisim-sablon-sozluk', 'sss'],
+    internalLinks: ['hizli-liste', 'araclar', 'kullanim-perakende', 'blog-devir-kidem-shift', 'blog-degisim-sablon-sozluk', 'sss'],
+  },
+];
+
+/**
+ * Evergreen landing / hub pages (tools, use-cases). Kept SEPARATE from TOPIC_ARTICLES so the
+ * home-page bento grid stays untouched; the article renderer and seo.ts look these up too.
+ */
+export const SITE_ARTICLES: TopicArticle[] = [
+  {
+    id: 'araclar',
+    kicker: 'Araçlar',
+    title: 'Otomatik Vardiya Araçları: Hangisini Ne Zaman Kullanırsınız?',
+    shortDesc:
+      'Hesapsız Hızlı Liste, oturum kodlu Ekip Yönetimi, çakışan boşluk için Kura Çarkı ve fazla mesai hesabı. Dört araç, dört farklı ihtiyaç.',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiya planlaması tek bir ekranda bitmez. Kimi gün elinizdeki kadroyla hızlı bir deneme listesi çıkarırsınız, kimi gün koca bir ekibi oturum koduyla toplarsınız; bazen de aynı güne düşen boşluk taleplerini tarafsız bir çekilişle çözersiniz. Otomatik Vardiya’daki araçlar bu ayrı anlar için ayrı tasarlandı. Hepsi ücretsiz ve birbirine bağlı çalışır; birinde kurduğunuz mantık diğerinde de geçerlidir.',
+    summary: {
+      text: 'Tek seferlik bir deneme için hesap açmadan Hızlı Liste’yi kullanın. Düzenli bir ekibi yönetiyorsanız oturum koduyla Ekip Yönetimi’ne geçin. Aynı güne düşen boşluk taleplerini Kura Çarkı tarafsız çözer; kişiler arasındaki saat farkını ise fazla mesai hesabı sekiz saatlik basamaklarla dengeler.',
+      steps: [
+        'Tek seferlik liste, hesap istemeyen deneme → Hızlı Liste',
+        'Düzenli ekip, çalışandan talep toplama → Ekip Yönetimi (6 haneli oturum kodu)',
+        'Aynı güne çakışan boşluk / nöbet → Kura Çarkı',
+        'Dengesiz saat, part-time veya saatlik çalışan → Fazla mesai ve özel durum hesabı',
+      ],
+    },
+    sections: [
+      {
+        heading: 'Hızlı Liste: Hesap Açmadan Deneme',
+        paragraphs: [
+          'Hızlı Liste, giriş yapmadan tarayıcıda çalışır. Kişileri yazarsınız, dönemi ve vardiyaları seçersiniz, çizelge saniyeler içinde önünüze gelir. Sayfayı kapattığınızda veri sizde kalmaz; bu yüzden tek seferlik bir plan, bir deneme ya da başka bir araca geçmeden önce “şuna benzeyecek mi” kontrolü için en pratik yoldur.',
+        ],
+        bullets: [
+          'Kayıt, kart veya kurulum yok; doğrudan ekrana yazarsınız.',
+          'Haftalık zorunlu saat, izin günü ve vardiya sayıları aynı ekranda ayarlanır.',
+          'Beğendiğiniz çizelgeyi CSV veya yazdırılabilir görünümle dışarı alabilirsiniz.',
+        ],
+      },
+      {
+        heading: 'Ekip Yönetimi: Oturum Kodu ve Talep Toplama',
+        paragraphs: [
+          'Aynı ekiple her ay liste yapıyorsanız tek seferlik ekran yorar. Ekip Yönetimi’nde yönetici bir kez 6 haneli oturum kodu oluşturur, çalışanlar bu kodla kendi hesaplarına girer. İzin ve boşluk talepleri takvimden toplanır, ekip içinde görünür olur; liste önce taslak olarak yalnızca yöneticiye açılır, “Çalışanlarla Paylaş” denince ekibe iner.',
+        ],
+        bullets: [
+          'Çalışan talepleri WhatsApp grubunda kaybolmaz, takvime düşer.',
+          'Onaylanan izinler bir sonraki listede otomatik korunur.',
+          'Değişiklik olursa yeniden paylaşılana kadar ekip son onaylı listeyi görür.',
+        ],
+      },
+      {
+        heading: 'Kura Çarkı: Çakışan Boşlukları Tarafsız Çöz',
+        paragraphs: [
+          'Bir güne birden fazla kişi boşluk ister ama kadro sadece bir ya da ikisine izin veriyorsa, kararı kişisellikten çıkarmak gerekir. Kura Çarkı tam bu an için var: adayları ekler, kaç kişi seçileceğini girer, çarkı çevirirsiniz; çıkan isim tek tıkla çizelgeye işlenir. Çark hem hesapsız [Kura Çarkı](/kura) sayfasında hem de çizelgede güne tıklayarak kullanılabilir.',
+        ],
+      },
+      {
+        heading: 'Fazla Mesai ve Özel Durum Hesabı',
+        paragraphs: [
+          'Herkes tam zamanlı ve eşit yükte değildir. Part-time çalışan, saatlik gelen biri ya da belirli günleri kapalı olan personel listeyi bozmamalı. Fazla mesai hesabı, çalışılan saatle zorunlu saat arasındaki farkı kişiler arasında sekiz saatlik basamaklar hâlinde eşitlemeye çalışır; kişiye özel durumlar da bu dengeye katılır. Bu mantığın pratik anlatımı ayrı bir sayfada örneklerle duruyor.',
+        ],
+      },
+      {
+        heading: 'Hangi Araç Ne Zaman?',
+        paragraphs: [],
+        table: {
+          headers: ['Durum', 'Önerilen araç', 'Hesap gerekir mi?'],
+          rows: [
+            ['Bir kerelik liste, hızlı deneme', 'Hızlı Liste', 'Hayır'],
+            ['Düzenli ekip, çalışandan talep toplama', 'Ekip Yönetimi', 'Evet (oturum kodu)'],
+            ['Aynı güne çakışan boşluk / nöbet', 'Kura Çarkı', 'Hayır (çark hesapsız da çalışır)'],
+            ['Part-time, saatlik, dengesiz saat', 'Fazla mesai ve özel durum hesabı', 'Her iki araçta da var'],
+          ],
+        },
+      },
+    ],
+    internalLinks: ['hizli-liste', 'araclar-mesai-ozel-durum', 'kullanim-alanlari', 'blog-kura-carki', 'rehber'],
+  },
+  {
+    id: 'araclar-mesai-ozel-durum',
+    kicker: 'Araçlar · Hesap Mantığı',
+    title: 'Fazla Mesai ve Özel Durum Hesabı: Part-Time, Saatlik ve 8 Saatlik Basamak',
+    shortDesc:
+      'Part-time ve saat bazlı çalışanların yükü, kişiye özel durumlar ve fazla mesainin sekiz saatlik basamakla eşitlenmesi pratikte nasıl çalışır?',
+    readTime: '4 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Vardiya listesinde asıl tartışma çoğu zaman “kim ne kadar çalıştı” sorusunda çıkar. Bir ekipte herkes tam zamanlı ve eşit koşullarda olsa iş kolaydır; ama gerçek ekiplerde yarı zamanlı biri, haftada üç gün gelen bir öğrenci ya da sağlık nedeniyle gece yazılamayan bir çalışan vardır. Otomatik Vardiya bu farkları listeyi bozmadan hesaba katar.',
+    summary: {
+      text: 'Fazla mesai, bir kişinin çalıştığı saat ile o ay için zorunlu saati arasındaki farktır. Dağıtım bu farkı ekip içinde sekiz saatlik basamaklar hâlinde eşitlemeye çalışır; part-time ve saatlik çalışanların zorunlu saati kendi düzenine göre düşer, kişiye özel durumlar da aynı hesaba girer.',
+      steps: [
+        'Zorunlu saat: hafta içi 8, arife 5, hafta sonu ve resmî tatil 0 saat',
+        'İzin ve rapor günleri zorunlu saatten düşülür',
+        'Fazla mesai = çalışılan saat − zorunlu saat',
+        'Dağıtım bu farkı 8 saatlik basamaklarla kişiler arasında eşitler',
+      ],
+    },
+    sections: [
+      {
+        heading: 'Zorunlu Saat Nedir, Nasıl Hesaplanır?',
+        paragraphs: [
+          'Her çalışanın bir aylık “zorunlu saat” tabanı vardır. Haftalık çalışma süresi beşe bölünür; varsayılan 40 saatlik düzende günlük zorunlu saat 8 olur. Hafta içi günler 8, arife günü 5, hafta sonu ve resmî tatil 0 saat sayılır. İzinli veya raporlu geçen günlerin zorunlu saati tabandan düşülür; yani o gün için çalışma borcu doğmaz.',
+        ],
+      },
+      {
+        heading: 'Fazla Mesai ve 8 Saatlik Basamak',
+        paragraphs: [
+          'Fazla mesai, kişinin ay boyunca fiilen çalıştığı saatten zorunlu saatini çıkarınca kalan farktır. Dağıtım yapılırken amaç, bu farkı ekip içinde olabildiğince eşit tutmaktır. Saatler tek tek değil, sekiz saatlik basamaklar hâlinde dengelenir: bir vardiya eklemek ya da çıkarmak kişiye genelde 8 saat ekler veya düşer, bu yüzden denge adım adım yürür. En yüksek saat farkı sınırını yönetici, Profil ve Ayarlar ekranından belirler.',
+        ],
+        bullets: [
+          'Bir çalışana fazladan gece nöbeti yazmak dengeyi 8 saatlik bir basamakla değiştirir.',
+          'Hedef, en çok çalışanla en az çalışan arasındaki farkı yöneticinin sınırı içinde tutmaktır.',
+          'Sınır tutmazsa sistem uyarır; isterseniz başka bir ihtimal üretirsiniz.',
+        ],
+      },
+      {
+        heading: 'Part-Time ve Saat Bazlı Çalışanlar',
+        paragraphs: [
+          'Yarı zamanlı veya saatlik çalışan biri, tam zamanlının yüküyle karşılaştırılırsa hep “eksik” görünür. Bu yüzden part-time çalışanın zorunlu saati kendi çalışma düzenine göre belirlenir; ekip ortalamasına değil, kendi tabanına göre değerlendirilir. Böylece haftada üç gün gelen biri, beş gün gelenle aynı açığı taşıyor gibi görünmez.',
+        ],
+      },
+      {
+        heading: 'Kişiye Özel Durumlar',
+        paragraphs: [
+          'Her çalışanın kendi koşulu listeye tek tek işlenebilir: belirli günleri kapalı olan, gece yazılamayan, haftalık izin günü sayısı farklı olan ya da sadece belirli vardiyalara girebilen kişiler tanımlanır. Liste hazırlanırken bu kurallar otomatik gözetilir; elle düzeltmeyle uğraşmazsınız. Aynı alanlar hem hesapsız Hızlı Liste ekranında hem de ekip alanında bulunur.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'araclar', 'rehber-yillik-mesai', 'blog-haftalik-saat-mesai', 'sss'],
+  },
+  {
+    id: 'kullanim-alanlari',
+    kicker: 'Kullanım Alanları',
+    title: 'Kullanım Alanları: Hangi İş Kolunda Nasıl Vardiya Kurulur?',
+    shortDesc:
+      'Hastane nöbetinden çağrı merkezine, özel güvenlik 12/24’ten fabrika vardiya değişimine ve perakendeye: her sektörün kendi sorununa göre liste kurma yolları.',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      '“Tek doğru vardiya şablonu” diye bir şey yok. Hastanenin derdiyle çağrı merkezinin derdi, fabrikanın hat dengesiyle mağazanın hafta sonu yoğunluğu aynı değildir. Otomatik Vardiya her iş kolunda aynı çekirdek mantıkla çalışır ama kuralları sizin düzeninize göre kurarsınız. Aşağıdaki sayfalar, en sık karşılaşılan iş kollarında listeyi nasıl kuracağınızı saha diliyle anlatır.',
+    summary: {
+      text: 'Çekirdek mantık her yerde aynıdır: kişiler, vardiyalar, izin kuralları ve saat dengesi. Değişen, her iş kolunun kendi kısıtıdır; hastanede kıdem ve gece nöbeti, çağrı merkezinde pik saat, güvenlikte 12/24 dinlenmesi, fabrikada hat dengesi, perakendede çakışan boşluk.',
+    },
+    sections: [
+      {
+        heading: 'Sektöre Göre Değişen Tek Şey: Kısıtlar',
+        paragraphs: [
+          'Sisteme girdiğinizde vardiya sayısını, saat aralıklarını, hafta içi ve tatil kadrosunu, saat farkı sınırını ve dinlenme tercihlerini kendiniz belirlersiniz. Bir hastane üç vardiya ve ağır gece nöbetiyle çalışırken, bir mağaza iki vardiya ve yoğun hafta sonuyla çalışır. Platform bu farkı “ayar” olarak görür; sizi tek bir kalıba sıkıştırmaz.',
+        ],
+      },
+      {
+        heading: 'Hangi Sayfaya Bakmalısınız?',
+        paragraphs: [
+          'Aşağıdaki başlıklar, kendi iş kolunuza en yakın örnekten başlamanız için ayrıldı. Her sayfada o sektörün tipik sorunları ve listeyi kurarken dikkat edilecek noktalar var.',
+        ],
+        bullets: [
+          'Hastane ve servis nöbetleri: gece nöbeti, kıdem dengesi ve devir teslim.',
+          'Çağrı merkezi: pik saat yoğunluğu, mola çakışması, hafta sonu adaleti.',
+          'Özel güvenlik: 12/24 ve 8 saat, nokta listesi, dinlenme süresi.',
+          'Fabrika ve üretim: üçlü shift, hat dengesi, rapor/izin açığı.',
+          'Perakende: hafta sonu yoğunluğu, kasa dengesi, çakışan boşluk kurası.',
+        ],
+      },
+    ],
+    internalLinks: ['kullanim-hastane', 'kullanim-cagri-merkezi', 'kullanim-ozel-guvenlik', 'kullanim-fabrika', 'kullanim-perakende'],
+  },
+  {
+    id: 'kullanim-hastane',
+    kicker: 'Kullanım Alanı · Sağlık',
+    title: 'Hastane ve Servis Nöbetleri İçin Vardiya Listesi',
+    shortDesc:
+      'Yoğun bakım, acil ve yataklı serviste gece nöbeti, kıdem dengesi ve devir teslim açıklarını bitiren bir nöbet listesi nasıl kurulur?',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Hastanede liste, çoğu zaman ay sonunda kimin kaç gece yazdığına bakınca patlar. Bir hemşire üst üste üç gece görünür, bir başkası ayı neredeyse gündüz geçirir; aradaki fark konuşulmaya başlanınca motivasyon düşer. Servis nöbetinde amaç, kesintisiz kadroyu bozmadan bu yükü dengeli ve şeffaf dağıtmaktır.',
+    summary: {
+      text: 'Nöbet listesini kurarken önce zorunlu kadroyu (her vardiyada kaç kişi) ve gece dinlenmesini sabitleyin; sonra kıdem ve saat farkını sınır içinde tutarak dağıtın. Devir teslim notunu listeye bağlayın ki bir sonraki ekip boşlukla karşılaşmasın.',
+      steps: [
+        'Vardiya ve kadro sayısını birime göre girin (gündüz/gece, hafta sonu ayrı).',
+        'Gece çıkışı dinlenme kuralını ve saat farkı sınırını belirleyin.',
+        'İzin ve raporları işaretleyin; açık kalan nöbetleri sistem dağıtsın.',
+        'Çakışan boşlukta kura çarkıyla tarafsız seçim yapın.',
+      ],
+    },
+    sections: [
+      {
+        heading: 'Gece Nöbeti ve Dinlenme',
+        paragraphs: [
+          'Gece nöbetinin ardından gelen dinlenme, hem yasal hem insani bir gerekliliktir. Listeyi kurarken gece çıkışının ertesi günü nasıl sayılacağını belirlersiniz; sistem bir kişiye üst üste ağır gece dizmekten kaçınır. Böylece “yine mi ben” tartışması listenin kendisinde çözülür.',
+        ],
+      },
+      {
+        heading: 'Kıdem ve Saat Dengesi',
+        paragraphs: [
+          'Kıdemli ve yeni başlayan arasındaki denge hassas bir konudur. Saat farkı sınırını yönetici belirler; dağıtım en çok çalışanla en az çalışan arasındaki farkı bu sınır içinde tutmaya çalışır. İzin ve boşluk talepleri de hesaba katıldığı için planlanan izinler korunurken kalan nöbetler hakkaniyetle paylaşılır.',
+        ],
+      },
+      {
+        heading: 'Devir Teslim Açığını Kapatmak',
+        paragraphs: [
+          'Nöbette asıl kriz, bir ekip çıkarken diğerinin tam girmemesiyle yaşanır. Çizelgeyi tek merkezden güncel tuttuğunuzda kimin hangi sürüme baktığı belli olur; değişiklik olduğunda liste yeniden paylaşılır ve herkes aynı tabloyu görür.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-acil-triyaj', 'blog-devir-kidem-shift', 'kullanim-alanlari', 'sss'],
+  },
+  {
+    id: 'kullanim-cagri-merkezi',
+    kicker: 'Kullanım Alanı · Hizmet',
+    title: 'Çağrı Merkezi Vardiyaları: Pik Saat ve Shift Rotasyonu',
+    shortDesc:
+      'Çağrı merkezinde pik saat yoğunluğu, mola çakışması ve hafta sonu adaletini dengeleyen bir vardiya düzeni kurmanın pratik yolu.',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Çağrı merkezinde gün, telefonun en çok çaldığı saatlere göre şekillenir. Sabah ve öğle sonrası pik yaparken gece seyrelir; listeyi bu eğriye göre kurmazsanız ya müşteri bekler ya da masa boş kalır. İşin püf noktası, yoğunluğu doğru saatlere kadro basmak ama bunu hafta sonu adaletini bozmadan yapmaktır.',
+    summary: {
+      text: 'Önce pik saatleri ayrı birer vardiya gibi düşünün ve o dilimlere daha çok kişi atayın. Molaları aynı anda değil kaydırmalı verin; hafta sonu ve gece yükünü ekip içinde dönüşümlü dağıtın ki aynı kişiler sürekli ağır dilimde kalmasın.',
+    },
+    sections: [
+      {
+        heading: 'Pik Saati Kadroya Çevirmek',
+        paragraphs: [
+          'Yoğunluk sabit değilse kadro da sabit olmamalı. Vardiya aralıklarını pik saatleri kapsayacak şekilde kurar, o dilimlere daha fazla kişi atarsınız. Sakin saatlerde ise kadroyu inceltip personeli yormadan kapsamı korursunuz.',
+        ],
+      },
+      {
+        heading: 'Mola Çakışmasını Önlemek',
+        paragraphs: [
+          'Herkes aynı anda molaya çıkarsa hat düşer. Vardiya içi molaları kaydırmalı planlamak, pik anında masada yeterli kişinin kalmasını sağlar. Liste bu dengeyi kurulurken gözettiği için sonradan tek tek düzeltmeyle uğraşmazsınız.',
+        ],
+      },
+      {
+        heading: 'Hafta Sonu ve Gece Adaleti',
+        paragraphs: [
+          'Hafta sonu ve gece vardiyaları ekip içinde en çok tartışılan dilimlerdir. Dağıtım bu dilimleri dönüşümlü yazmaya çalışır; saat farkı sınırı sayesinde aynı kişiler sürekli ağır tarafta kalmaz. Çakışan boşluk talepleri de kura çarkıyla tarafsız çözülür.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-cagri-merkezi', 'blog-kura-carki', 'kullanim-alanlari', 'sss'],
+  },
+  {
+    id: 'kullanim-ozel-guvenlik',
+    kicker: 'Kullanım Alanı · Güvenlik',
+    title: 'Özel Güvenlik 12/24 Vardiya ve Nokta Listesi',
+    shortDesc:
+      '12/24 ve 8 saatlik güvenlik vardiyalarında dinlenme süresini koruyarak nokta listesi ve fazla mesai dengesini kuran çizelge nasıl hazırlanır?',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Özel güvenlikte liste, çoğu zaman noktaların kesintisiz dolu kalması zorunluluğuyla başlar. 12/24 düzeninde bir ekip on iki saat görevde kalır, yirmi dört saat dinlenir; ama izin, rapor ya da ani ayrılma olunca bu döngü kolayca bozulur. Amaç, dinlenme süresini korurken her noktayı eksiksiz kapatmaktır.',
+    summary: {
+      text: '12/24 düzeninde her çalışanın görev sonrası dinlenmesini sabit tutun; dağıtım bir kişiyi dinlenmesi dolmadan tekrar göreve yazmaz. Nokta bazlı kadroyu önce doldurun, açık kalan dilimleri saat farkı sınırı içinde dengeli dağıtın.',
+      steps: [
+        'Vardiya tipini seçin (12/24 veya 8 saatlik üçlü düzen).',
+        'Her nokta için zorunlu kişi sayısını girin.',
+        'Dinlenme süresi kuralını belirleyin; sistem buna uyar.',
+        'Fazla mesai farkını sekiz saatlik basamakla dengeleyin.',
+      ],
+    },
+    sections: [
+      {
+        heading: '12/24 Dinlenmesini Korumak',
+        paragraphs: [
+          'On iki saatlik görevin ardından gelen dinlenme, hem performans hem güvenlik açısından pazarlık konusu değildir. Listeyi kurarken dinlenme kuralını bir kez tanımlarsınız; dağıtım bir kişiyi süresi dolmadan tekrar göreve yazmaz. Böylece “açık var” diye birini üst üste nöbete dizme refleksi listenin kendisinde engellenir.',
+        ],
+      },
+      {
+        heading: 'Nokta Listesi ve Kesintisiz Kapsama',
+        paragraphs: [
+          'Her noktanın kendi kadrosu vardır ve hiçbiri boş kalmamalıdır. Noktaları ayrı birer kadro olarak tanımlayıp zorunlu kişi sayısını girdiğinizde, açık kalan dilimleri sistem önce görünür kılar, sonra dengeli doldurur. İzin ve rapor açıkları da aynı tabloda işaretlenir.',
+        ],
+      },
+      {
+        heading: 'Fazla Mesai ve Adil Dağıtım',
+        paragraphs: [
+          'Güvenlikte fazla mesai hızla birikir. Saat farkını ekip içinde sekiz saatlik basamaklarla dengelemek, aynı kişilerin sürekli fazla çalışmasını önler. Çakışan boşluk taleplerinde kura çarkı tarafsız bir seçim sunar.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-ozel-guvenlik', 'araclar-mesai-ozel-durum', 'kullanim-alanlari', 'sss'],
+  },
+  {
+    id: 'kullanim-fabrika',
+    kicker: 'Kullanım Alanı · Üretim',
+    title: 'Fabrika ve Üretim Vardiya Değişimi: Üçlü Shift ve Hat Dengesi',
+    shortDesc:
+      'Üretim hattında üçlü vardiya, rapor/izin açığı ve hat dengesini bozmadan vardiya değişimini yöneten bir liste nasıl kurulur?',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Fabrikada günün ne zaman başladığı turnikeden değil, bant kenarındaki devir defterinden belli olur. Üçlü vardiya kâğıt üzerinde temiz görünür: üç ekip, sekizer saat. Ama pazartesi iki operatör rapor alınca liste eğilir, bir hattan çektiğinizi başka hatta açık verirsiniz. Amaç, hat dengesini koruyarak bu değişimi yönetmektir.',
+    summary: {
+      text: 'Üçlü shift’te her hattın zorunlu kadrosunu ayrı tutun; bir hattan kişi kaydırırken diğerinde açık doğup doğmadığını aynı tabloda görün. Rapor ve izin açıklarını işaretleyin, kalan vardiyaları saat farkı sınırı içinde dengeli dağıtın.',
+      steps: [
+        'Üç vardiyayı ve her hattın zorunlu kişi sayısını girin.',
+        'Gece vardiyası rotasyonunu ve dinlenmeyi belirleyin.',
+        'Rapor/izin günlerini işaretleyin; açıkları sistem dağıtsın.',
+        'Pazar ve gece yükünü ekip içinde dönüşümlü tutun.',
+      ],
+    },
+    sections: [
+      {
+        heading: 'Üçlü Shift ve Gece Rotasyonu',
+        paragraphs: [
+          'Üç ekip arasında gece vardiyasının dönüşümlü yazılması, hem adalet hem performans için önemlidir. Rotasyonu bir kez kurduğunuzda sistem aynı kişiyi iki hafta üst üste geceye dizmekten kaçınır. Böylece ay sonunda “kimin kaç gece yazdığı” tartışması azalır.',
+        ],
+      },
+      {
+        heading: 'Hat Dengesini Korumak',
+        paragraphs: [
+          'Paketlemedeki açığı kesim hattından kapatınca bu kez kesimde fire artar. Her hattı ayrı kadro olarak tanımladığınızda, bir yerden kişi kaydırmanın başka yerde açık doğurup doğurmadığını aynı ekranda görürsünüz. Böylece değişim körlemesine değil, sonucu görünerek yapılır.',
+        ],
+      },
+      {
+        heading: 'Rapor ve İzin Açıkları',
+        paragraphs: [
+          'Ani rapor en çok üretim listesini bozar. İzin ve raporları çizelgeye işaretlediğinizde, boşalan vardiyaları sistem önce görünür kılar, sonra saat farkı sınırını gözeterek dağıtır. Eski Excel dosyalarını elle yamamaya göre hem hızlı hem daha adildir.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-fabrika', 'blog-degisim-sablon-sozluk', 'kullanim-alanlari', 'sss'],
+  },
+  {
+    id: 'kullanim-perakende',
+    kicker: 'Kullanım Alanı · Perakende',
+    title: 'Perakende Vardiya Planı ve Çakışan Boşluk Kurası',
+    shortDesc:
+      'Mağaza ve perakendede hafta sonu yoğunluğu, kasa dengesi ve aynı güne düşen boşluk taleplerini kura çarkıyla adil çözen vardiya planı.',
+    readTime: '3 dk okuma',
+    updatedAt: 'Aralık 2026',
+    intro:
+      'Mağazada hafta sonu, haftanın geri kalanına benzemez. Cumartesi öğleden sonra kadro yetmezse kasa kuyruğu uzar, reyon boş kalır; ama herkes de aynı hafta sonunu izinli geçirmek ister. Perakende listesinin derdi, yoğunluğu doğru saate kadro basarken izin ve boşluk taleplerini adil paylaştırmaktır.',
+    summary: {
+      text: 'Hafta sonu ve akşam saatlerini ayrı yoğunluk dilimi olarak düşünün ve o dilimlere daha çok kişi atayın. Aynı güne düşen boşluk taleplerini kura çarkıyla tarafsız çözün; kasa gibi kritik noktaların her vardiyada dolu kalmasını zorunlu kadro olarak sabitleyin.',
+    },
+    sections: [
+      {
+        heading: 'Hafta Sonu ve Akşam Yoğunluğu',
+        paragraphs: [
+          'Perakendede ciro belirli saatlere sıkışır. Vardiyaları bu yoğun dilimleri kapsayacak şekilde kurar, hafta sonu ve akşam saatlerine daha fazla kişi atarsınız. Sakin saatlerde kadroyu inceltmek hem maliyeti hem personel yorgunluğunu dengeler.',
+        ],
+      },
+      {
+        heading: 'Kasa ve Kritik Nokta Dengesi',
+        paragraphs: [
+          'Kasa, depo veya mal kabul gibi noktalar her vardiyada dolu olmalıdır. Bunları zorunlu kadro olarak tanımladığınızda, liste bu noktaları boş bırakacak bir dağıtım üretmez. Açık kalırsa sistem uyarır, siz de kaydırarak kapatırsınız.',
+        ],
+      },
+      {
+        heading: 'Çakışan Boşluğu Kurayla Çözmek',
+        paragraphs: [
+          'Aynı cumartesiye üç kişi birden izin isterse ve sadece birine verilebiliyorsa, karar kişiselleşmeden çözülmeli. Güne tıklayıp kura çarkını açar, adayları ekler ve çarkı çevirirsiniz; çıkan isim tek tıkla çizelgeye işlenir. Böylece “neden hep o” sorusu ortadan kalkar.',
+        ],
+      },
+    ],
+    internalLinks: ['hizli-liste', 'blog-magaza', 'blog-kura-carki', 'kullanim-alanlari', 'sss'],
   },
 ];
 
@@ -1670,5 +2181,21 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     q: 'Yıllık izin hafta sonuna denk gelirse ne olur?',
     a: 'Hafta sonuna veya resmî tatile denk gelen yıllık izin günü 0 saat sayılır; çünkü o gün için zaten çalışma yükümlülüğü yoktur. Böylece yıllık izin puantajı haksız yere şişirmez.',
+  },
+  {
+    q: 'Aynı güne birden fazla kişi boşluk isterse nasıl karar verilir?',
+    a: 'Çizelgede o güne tıklayıp kura çarkını açarsınız. Boşluk isteyen kişileri çarka ekler, kaç kişiye izin verileceğini girer ve çarkı çevirirsiniz; çıkan isim tek tıkla listeye işlenir. Karar herkesin gördüğü tarafsız bir çekilişle verildiği için ekip içi tartışma azalır. Kura çarkı hem ekip ekranında hem de hesapsız /kura sayfasında kullanılabilir.',
+  },
+  {
+    q: 'Part-time veya saatlik çalışanların mesaisi nasıl hesaplanır?',
+    a: 'Part-time ve saat bazlı çalışanların zorunlu saati, ekip ortalamasına değil kendi çalışma düzenine göre belirlenir. Böylece haftada üç gün gelen biri, beş gün gelenle aynı açığı taşıyormuş gibi görünmez. Kişiye özel durumlar (kapalı günler, yalnız belirli vardiyalar, farklı izin düzeni) listeye tek tek tanımlanır ve dağıtımda otomatik gözetilir.',
+  },
+  {
+    q: 'Hızlı Liste ile Ekip Yönetimi arasındaki fark nedir?',
+    a: 'Hızlı Liste hesap açmadan tarayıcıda çalışır; tek seferlik bir plan veya deneme için idealdir ve sayfayı kapatınca veri sizde kalmaz. Ekip Yönetimi ise 6 haneli oturum koduyla çalışır: çalışanlar takvimden talep gönderir, izinler ekip içinde görünür ve liste yalnızca yönetici paylaştığında açılır. Düzenli olarak aynı ekiple liste yapıyorsanız Ekip Yönetimi daha uygundur.',
+  },
+  {
+    q: 'Fazla mesai neden 8 saatlik basamaklarla dengeleniyor?',
+    a: 'Bir çalışana vardiya eklemek ya da çıkarmak yükünü genelde bir günlük (8 saat) değiştirir. Bu yüzden dağıtım, kişiler arasındaki saat farkını tek tek saatlerle değil sekiz saatlik basamaklarla eşitlemeye çalışır; denge adım adım yürür. En yüksek saat farkı sınırını yönetici, Profil ve Ayarlar ekranından belirler.',
   },
 ];

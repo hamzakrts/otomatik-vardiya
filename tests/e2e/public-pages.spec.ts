@@ -28,6 +28,22 @@ const PAGES = [
     titlePart: 'Petrol Ofisi',
     canonical: 'https://otomatikvardiya.com/blog/petrol-ofisi-calisanlari-vardiya-sistemi',
   },
+  { path: '/araclar', titlePart: 'Araçlar', canonical: 'https://otomatikvardiya.com/araclar' },
+  {
+    path: '/araclar/mesai-ve-ozel-durum',
+    titlePart: 'Fazla Mesai',
+    canonical: 'https://otomatikvardiya.com/araclar/mesai-ve-ozel-durum',
+  },
+  {
+    path: '/kullanim-alanlari',
+    titlePart: 'Kullanım Alanları',
+    canonical: 'https://otomatikvardiya.com/kullanim-alanlari',
+  },
+  {
+    path: '/kullanim-alanlari/ozel-guvenlik-12-24-vardiya',
+    titlePart: 'Özel Güvenlik',
+    canonical: 'https://otomatikvardiya.com/kullanim-alanlari/ozel-guvenlik-12-24-vardiya',
+  },
 ] as const;
 
 const BLOG_POST_PATHS = [

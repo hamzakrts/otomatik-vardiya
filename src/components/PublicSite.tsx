@@ -12,10 +12,12 @@ import {
   FAQ_ITEMS,
   HERO_IMAGE,
   PUBLIC_PAGE_LABEL,
+  PUBLIC_PAGE_PARENT,
   PUBLIC_PAGE_PATHS,
   PUBLIC_PAGE_SECTION,
   PublicPageId,
   SECTOR_GROUPS,
+  SITE_ARTICLES,
   TOPIC_ARTICLES,
   TopicArticle,
 } from '../data/publicContent';
@@ -203,7 +205,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   };
 
   const activeArticle: TopicArticle | undefined =
-    TOPIC_ARTICLES.find((a) => a.id === page) ?? BLOG_POSTS.find((a) => a.id === page);
+    TOPIC_ARTICLES.find((a) => a.id === page) ??
+    BLOG_POSTS.find((a) => a.id === page) ??
+    SITE_ARTICLES.find((a) => a.id === page);
   const isBlogArticle = activeArticle ? page.startsWith('blog-') : false;
   /** Inline markdown (bold/italic/brand/links) with in-app links routed to home. */
   const inlineMd = (t: string) => renderInline(t, () => go('home'));
@@ -255,8 +259,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               {PUBLIC_PAGE_SECTION[page] && (
                 <li className="inline-flex items-center gap-1">
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden />
-                  {isBlogArticle ? (
-                    <a {...linkProps('blog')} className="font-medium text-slate-600 hover:text-teal-800">
+                  {PUBLIC_PAGE_PARENT[page] ? (
+                    <a {...linkProps(PUBLIC_PAGE_PARENT[page]!)} className="font-medium text-slate-600 hover:text-teal-800">
                       {PUBLIC_PAGE_SECTION[page]}
                     </a>
                   ) : (
@@ -647,6 +651,25 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   className="w-full max-h-[420px] object-cover"
                 />
               </div>
+            )}
+
+            {activeArticle.summary && (
+              <aside className="bg-teal-50/70 border border-teal-200/80 rounded-xl p-4 sm:p-6 space-y-3">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-teal-900">
+                  <CheckCircle2 className="w-4 h-4 text-teal-700" aria-hidden />
+                  Kısa Cevap
+                </div>
+                <p className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">
+                  {inlineMd(activeArticle.summary.text)}
+                </p>
+                {activeArticle.summary.steps && activeArticle.summary.steps.length > 0 && (
+                  <ol className="list-decimal list-inside space-y-1.5 text-sm sm:text-[15px] text-slate-700 marker:text-teal-700 marker:font-semibold">
+                    {activeArticle.summary.steps.map((step, i) => (
+                      <li key={i} className="leading-relaxed">{inlineMd(step)}</li>
+                    ))}
+                  </ol>
+                )}
+              </aside>
             )}
 
             <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-8">
@@ -1102,6 +1125,41 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   </div>
                 </div>
               </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">Ürün Nasıl Ortaya Çıktı?</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Otomatik Vardiya, basit bir sorundan doğdu: her ay aynı tabloyu elle doldurmak, aynı izin hesabını yeniden yapmak ve ay sonunda “kim ne kadar çalıştı” tartışmasıyla uğraşmak. Bunu Excel makrolarıyla çözmeye çalışan çok kişi var; ama her kurumun kuralı farklı olunca o makrolar kısa sürede karmaşıklaşıyor. Biz de kuralları sabit bir dosyaya gömmek yerine, her işyerinin kendi düzenini birkaç ayarla kurabildiği bir araç yapmayı tercih ettik.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">Neden “Tek Doğru Şablon” Yok?</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Hazır bir vardiya şablonu ilk bakışta çekici görünür, ama sahada çabuk çatlar. Bir hastanenin gece nöbeti düzeniyle bir mağazanın hafta sonu yoğunluğu, bir fabrikanın üçlü vardiyasıyla bir çağrı merkezinin pik saat kadrosu aynı kalıba sığmaz. Bu yüzden vardiya sayısını, saat aralıklarını, kadroyu, saat farkı sınırını ve dinlenme kurallarını siz belirlersiniz; sistem sizi tek bir doğruya zorlamaz, sizin tanımladığınız doğruyu uygular.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">Veri ve Gizlilik Yaklaşımımız</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Hesapsız Hızlı Liste tarayıcınızda çalışır; sayfayı kapattığınızda o veri sizde kalmaz. Ekip kullandığınızda hesaplar, çizelgeler ve talepler bulut veritabanında saklanır ki aynı hesapla farklı cihazlardan girebilesiniz. Şifreler açık metin olarak tutulmaz. Topladığımız bilgiyi reklam amacıyla satmayız; kayıtlarınızın silinmesini İletişim sayfasından isteyebilirsiniz. Ayrıntılar Gizlilik Politikası sayfasında yer alır.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-xl font-bold text-slate-900">Bize Nasıl Ulaşırsınız?</h2>
+                <p className="text-[15px] text-slate-700 leading-relaxed">
+                  Sektörünüze özel bir vardiya ihtiyacı, bir hata bildirimi ya da öneriniz varsa dinlemek isteriz; gelen talepler ürünün yön verdiği asıl kaynak. İletişim sayfasındaki formdan ya da iletisim@otomatikvardiya.com adresinden bize yazabilirsiniz.
+                </p>
+                <a
+                  {...linkProps('iletisim')}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800 hover:text-teal-950"
+                >
+                  İletişim sayfasına git
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              </section>
             </div>
           </article>
         )}
@@ -1374,16 +1432,16 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           <nav aria-label="Alt menü" className="grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-2 text-xs text-slate-600">
             <div className="space-y-2">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Araçlar</div>
-              {(['hizli-liste', 'topic-adalet', 'rehber', 'blog', 'sss'] as PublicPageId[]).map((id) => (
+              {(['hizli-liste', 'araclar', 'topic-adalet', 'rehber', 'blog', 'sss'] as PublicPageId[]).map((id) => (
                 <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
-                  {id === 'topic-adalet' ? 'Özellikler' : PUBLIC_PAGE_LABEL[id]}
+                  {id === 'topic-adalet' ? 'Özellikler' : id === 'araclar' ? 'Tüm Araçlar' : PUBLIC_PAGE_LABEL[id]}
                 </a>
               ))}
               <PWAInstallButton variant="menu" label="Uygulamayı Telefona İndir" />
             </div>
             <div className="space-y-2">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Kurumsal</div>
-              {(['topic-sektorler', 'hakkimizda', 'iletisim'] as PublicPageId[]).map((id) => (
+              {(['kullanim-alanlari', 'topic-sektorler', 'hakkimizda', 'iletisim'] as PublicPageId[]).map((id) => (
                 <a key={id} {...linkProps(id)} className={`block hover:text-slate-900 ${isActive(id) ? 'text-teal-800 font-semibold' : ''}`}>
                   {PUBLIC_PAGE_LABEL[id]}
                 </a>

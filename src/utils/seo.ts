@@ -2,8 +2,11 @@ import {
   BLOG_POSTS,
   FAQ_ITEMS,
   PUBLIC_PAGE_LABEL,
+  PUBLIC_PAGE_PARENT,
   PUBLIC_PAGE_PATHS,
+  PUBLIC_PAGE_SECTION,
   PublicPageId,
+  SITE_ARTICLES,
   TOPIC_ARTICLES,
 } from '../data/publicContent';
 
@@ -72,7 +75,13 @@ function buildStructuredData(pageId: PublicPageId | null): object | null {
           inLanguage: 'tr-TR',
           url: `${SITE}/`,
           description:
-            'Vardiyalı çalışılan tüm işyerleri için ücretsiz aylık nöbet ve vardiya planlama uygulaması.',
+            'Ücretsiz vardiya ve nöbet listesi oluşturma; çakışan boşluk talepleri için kura çarkı ve fazla mesai hesabı. Vardiyalı çalışılan tüm işyerleri için aylık planlama.',
+          featureList: [
+            'Aylık vardiya ve nöbet listesi oluşturma',
+            'Çakışan boşluk talepleri için kura çarkı',
+            'Fazla mesai ve saat farkı dengeleme',
+            'Oturum kodlu ekip yönetimi ve talep toplama',
+          ],
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'TRY' },
         },
       ],
@@ -122,16 +131,24 @@ function buildStructuredData(pageId: PublicPageId | null): object | null {
     };
   }
 
-  // Guide / topic / blog articles: Article + a breadcrumb back to the section or home.
-  const article = TOPIC_ARTICLES.find((a) => a.id === pageId) ?? BLOG_POSTS.find((a) => a.id === pageId);
+  // Guide / topic / blog / tool / use-case articles: Article + a breadcrumb back to the hub or home.
+  const article =
+    TOPIC_ARTICLES.find((a) => a.id === pageId) ??
+    BLOG_POSTS.find((a) => a.id === pageId) ??
+    SITE_ARTICLES.find((a) => a.id === pageId);
   if (article && pageId) {
     const path = PUBLIC_PAGE_PATHS[pageId];
-    const isGuide = pageId.startsWith('rehber');
-    const isBlog = pageId.startsWith('blog-');
+    const parent = PUBLIC_PAGE_PARENT[pageId];
     const crumbs = [
       { name: 'Ana Sayfa', item: `${SITE}/` },
-      ...(isGuide ? [{ name: 'Rehber', item: canonicalUrl(PUBLIC_PAGE_PATHS.rehber) }] : []),
-      ...(isBlog ? [{ name: 'Blog', item: canonicalUrl(PUBLIC_PAGE_PATHS.blog) }] : []),
+      ...(parent
+        ? [
+            {
+              name: PUBLIC_PAGE_SECTION[pageId] ?? PUBLIC_PAGE_LABEL[parent],
+              item: canonicalUrl(PUBLIC_PAGE_PATHS[parent]),
+            },
+          ]
+        : []),
       { name: PUBLIC_PAGE_LABEL[pageId], item: canonicalUrl(path) },
     ];
     return {
