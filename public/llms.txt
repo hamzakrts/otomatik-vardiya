@@ -1,0 +1,19 @@
+# Otomatik Vardiya
+
+> Vardiyalı çalışılan işyerleri için ücretsiz aylık vardiya ve nöbet listesi oluşturma aracı. Adil saat dengesi, izin ve rapor takibi, aynı güne düşen çakışan boşluk talepleri için kura çarkı ve part-time/saatlik çalışanlar için fazla mesai ve özel durum hesabı sunar.
+
+Hızlı Liste hesap açmadan tarayıcıda çalışır ve veri sayfa kapanınca cihazda kalmaz. Düzenli ekipler 6 haneli oturum koduyla talep toplar ve çizelgeyi paylaşır. Hastane nöbetinden çağrı merkezine, özel güvenlik 12/24 düzeninden fabrika ve perakendeye kadar kuralları işyerine göre ayarlanır; tek bir sabit şablona zorlamaz.
+
+## Araçlar
+- [Hızlı Liste](https://otomatikvardiya.com/hizli-liste): Hesap açmadan tek seferlik vardiya/nöbet listesi oluşturma.
+- [Kura Çarkı](https://otomatikvardiya.com/kura): Aynı güne düşen çakışan boşluk veya nöbet taleplerini tarafsız çekilişle çözme.
+- [Tüm Araçlar](https://otomatikvardiya.com/araclar): Hızlı Liste, Ekip Yönetimi, Kura Çarkı ve mesai hesabının hangisi ne zaman kullanılır.
+- [Mesai ve Özel Durum Hesabı](https://otomatikvardiya.com/araclar/mesai-ve-ozel-durum): Part-time, saatlik çalışma ve sekiz saatlik basamakla fazla mesai dengeleme.
+
+## Kullanım Alanları
+- [Kullanım Alanları](https://otomatikvardiya.com/kullanim-alanlari): Sektöre göre vardiya kurma rehberi; hastane ve servis nöbetleri, çağrı merkezi, özel güvenlik 12/24, fabrika ve üretim, perakende ve çakışan boşluk kurası.
+
+## Bilgi
+- [Blog](https://otomatikvardiya.com/blog): Sektör rehberleri ve gerçek vardiya/nöbet örnekleri.
+- [Sıkça Sorulan Sorular](https://otomatikvardiya.com/sss): Vardiya kuralları, kura çarkı, part-time mesai hesabı ve veri saklama.
+- [Hakkımızda](https://otomatikvardiya.com/hakkimizda): Ürünün amacı, neden tek doğru şablon olmadığı, veri ve gizlilik yaklaşımı ve iletişim.

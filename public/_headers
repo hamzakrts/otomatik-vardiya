@@ -27,6 +27,13 @@
   ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
+# AI agent manifest (llms.txt convention). It is a real file in dist/, so the static-asset
+# Worker serves it directly and the SPA fallback never turns it into index.html. Pin the
+# content type so crawlers get plain UTF-8 text rather than the extension default without a
+# charset. Only Content-Type is set here; cache/security headers still come from /* above.
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
 # Icons and crawler files change rarely; a short browser cache is enough.
 /*.png
   ! Cache-Control
